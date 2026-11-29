@@ -1,9 +1,19 @@
+# secrets / local state
+.env
+.env.*
+!.env.example
 data/
-nova.log
+*.log
+
+# legacy Windows app (personal)
+legacy/config.json
+legacy/self_rules.md
+legacy/data/
+
+# build output
+target/
+node_modules/
+dist/
 __pycache__/
 *.pyc
-data/shortcuts/
-config.json
-self_rules.md
-.env
 .venv/

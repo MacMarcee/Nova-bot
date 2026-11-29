@@ -1,60 +1,36 @@
-# Nova
+# nova-bot
 
-An open-source, self-hosted team of always-on AI bots. Each bot has its own
-screen on a shared Linux computer on your VPS, plus memory, tools and routines.
-You use it from any browser or desktop.
+An open-source, self-hosted alternative to Grok Bot. A team of always-on AI
+bots on your own VPS. Each bot has a name, memory, routines and its own screen,
+and runs on the agent CLI you already pay for (Claude Code first).
 
-**Target design:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The code below is
-today's Windows desktop version, which will be ported into that design.
+> Early prototype. Not affiliated with xAI.
 
-## What it does
+## Features (planned)
 
-- **Chat + tools**: an agent loop with a guard that catches "I did X" claims when no tool actually ran
-- **Desktop control**: opens apps, clicks, types, takes screenshots (Windows)
-- **Voice**: speech-to-text (faster-whisper) and text-to-speech (Piper), English + Hungarian
-- **Routines**: scheduled tasks ("every morning at 7, …"), with optional pushes to your phone
-- **Integrations**: mail, Discord, Moodle, KRÉTA, Instagram saved reels, YouTube/video
-- **Web + knowledge**: search, read pages, local embeddings
-- **Self-improvement**: learns rules and writes its own tools (`selfdev.py`)
-
-## Quick start
-
-```bash
-# 1. Install Ollama and pull the models
-ollama pull qwen3:14b
-ollama pull qwen3-vl:8b-instruct
-ollama pull qwen3-embedding:0.6b
-
-# 2. Install Python deps (Python 3.11+)
-pip install -r requirements.txt
-playwright install chromium
-
-# 3. Configure (optional: without config.json it uses the template)
-cp config.example.json config.json
-
-# 4. Run
-python app.py        # Windows: double-click Nova.bat
-```
+- **Bot roster**: many bots, each with a role, avatar and default model
+- **Chat** with live tool steps, from any browser
+- **Harness-agnostic**: Claude Code CLI now; Codex CLI and others next
+- **Always-on**: runs on your VPS, keeps working with your laptop closed
+- **Routines**: schedules and webhooks
+- **Bots message each other**
+- **Computer use**: a browser per bot, which you can watch live or take over
+- **Memory** per bot plus shared facts about you
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `app.py`, `ui.html` | Desktop window (pywebview) and UI |
-| `agent.py`, `llm.py`, `tools.py` | Agent loop, Ollama client, core tools |
-| `control.py`, `shell.py` | Desktop and shell control, with safety modes |
-| `voice.py` | STT / TTS |
-| `routines.py`, `digest.py`, `todo.py` | Scheduling, daily digest, todos |
-| `mail.py`, `discord_chat.py`, `phone.py`, `remote.py` | Channels |
-| `school.py`, `kreta.py`, `moodle.py`, `study.py` | School integrations |
-| `webknow.py`, `igbrowser.py`, `saved_reels.py`, `video.py` | Web, Instagram, video |
-| `selfdev.py`, `plugin_runner.py` | Self-improvement and plugins |
-| `data/` | Local state: memory, settings, encrypted secrets (gitignored) |
-| `tests/` | `python -m unittest discover tests` |
+| `web/` | UI (Vite + React + TypeScript) |
+| `server/` | Backend (Rust) |
+| `deploy/` | VPS setup and auto-deploy |
+| `docs/architecture.md` | How nova-bot is built |
+| `docs/grok-bot/` | Notes on how Grok Bot works |
+| `legacy/` | The old Nova Windows desktop app |
 
-## Status
+## Self-host
 
-Early. Today: a Windows desktop app. Next: the self-hosted VPS version (see the build order in the architecture doc).
+Coming soon: one script on a fresh Ubuntu VPS.
 
 ## License
 
