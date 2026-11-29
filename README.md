@@ -1,7 +1,11 @@
 # Nova
 
-An open-source, local-first personal AI agent. It runs on your own machine with
-[Ollama](https://ollama.com): no cloud and no subscription.
+An open-source, self-hosted team of always-on AI bots. Each bot has its own
+screen on a shared Linux computer on your VPS, plus memory, tools and routines.
+You use it from any browser or desktop.
+
+**Target design:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The code below is
+today's Windows desktop version, which will be ported into that design.
 
 ## What it does
 
@@ -50,7 +54,7 @@ python app.py        # Windows: double-click Nova.bat
 
 ## Status
 
-Early. Windows-first; Linux and macOS support is planned.
+Early. Today: a Windows desktop app. Next: the self-hosted VPS version (see the build order in the architecture doc).
 
 ## License
 
