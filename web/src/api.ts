@@ -34,6 +34,7 @@ export const api = {
   send: (id: string, text: string) => req(`/bots/${id}/messages`, { method: "POST", body: JSON.stringify({ text }) }),
   create: (b: Partial<Bot>) => req<Bot & { updated_at: number }>("/bots", { method: "POST", body: JSON.stringify(b) }).then(toBot),
   update: (id: string, patch: Partial<Bot>) => req(`/bots/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  remove: (id: string) => req(`/bots/${id}`, { method: "DELETE" }),
 };
 
 export type ServerEvent =

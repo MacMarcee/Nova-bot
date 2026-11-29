@@ -108,3 +108,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .msg.user.from-bot { align-self: flex-start; background: var(--bg); border-radius: 16px 16px 16px 4px; }
 .msg.user.from-bot small { display: block; color: var(--muted); font-size: 11px; }
 .dot.error { background: #e5484d; }
+.panel .danger { margin-top: 24px; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #e54d2e55; color: #e54d2e; }
+.panel .danger:hover:not(:disabled) { background: #e54d2e14; }
+.panel .danger:disabled { opacity: .4; cursor: default; }
+.empty { height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.empty .primary { padding: 8px 16px; border-radius: 8px; background: var(--text); color: #fff; }

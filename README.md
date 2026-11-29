@@ -51,7 +51,16 @@ git clone https://github.com/MacMarcee/Nova-bot.git
 Use the native `claude.exe` from the line above. The npm `claude.cmd` can't take
 nova-bot's multi-line prompts.
 
-## Start
+## Desktop app
+
+Double-click **`install-app.cmd`** once (and again after `git pull`). It builds
+everything and adds a **nova-bot** icon to your Desktop and Start menu. The app
+starts the server in the background, opens in its own window (Microsoft Edge app
+mode), and stops the server when you close the window. Server log: `data\server.log`.
+
+Port taken (e.g. Steam uses 8080)? Run `setx NOVA_ADDR 127.0.0.1:8787` once.
+
+## Start (with a console window)
 
 Double-click **`start.cmd`**. It builds the UI and server (slow the first time,
 fast after), starts the server and opens http://127.0.0.1:8080. Close the window

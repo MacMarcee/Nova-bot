@@ -79,8 +79,30 @@ export default function App() {
     if (live && activeId && !chats[activeId]) api.messages(activeId).then((ms) => setChats((c) => ({ ...c, [activeId]: ms })));
   }, [live, activeId]);
 
+  const newBotDialog = creating && <NewBot onClose={() => setCreating(false)} onCreate={async (b) => {
+    const made = live ? await api.create(b) : b;
+    setBots((bs) => (bs.some((x) => x.id === made.id) ? bs : [...bs, made]));
+    setChats((c) => ({ ...c, [made.id]: [] })); setActiveId(made.id); setCreating(false);
+  }} />;
+
   const bot = bots.find((b) => b.id === activeId) ?? bots[0];
+  if (!bot) return (
+    <div className="empty">
+      <p>No bots yet.</p>
+      <button className="primary" onClick={() => setCreating(true)}>New bot</button>
+      {newBotDialog}
+    </div>
+  );
   const msgs = chats[bot.id] ?? [];
+
+  const remove = async () => {
+    if (!confirm(`Delete ${bot.name} and its whole chat history? This can't be undone.`)) return;
+    try { if (live) await api.remove(bot.id); }
+    catch (e) { alert(`Couldn't delete ${bot.name}: ${e}`); return; }
+    setBots((bs) => bs.filter((b) => b.id !== bot.id));
+    setChats(({ [bot.id]: _gone, ...rest }) => rest);
+    setActiveId(bots.find((b) => b.id !== bot.id)?.id ?? "");
+  };
   const setBot = (patch: Partial<Bot>) => {
     setBots((bs) => bs.map((b) => (b.id === bot.id ? { ...b, ...patch } : b)));
     if (live) api.update(bot.id, patch);
@@ -202,14 +224,12 @@ export default function App() {
           <h4>Memory</h4>
           {!(seed.memory[bot.id] ?? []).length && <div className="item"><small>Kept in the bot's MEMORY.md</small></div>}
           {(seed.memory[bot.id] ?? []).map((m) => <div key={m} className="item"><small>{m}</small></div>)}
+          <button className="danger" onClick={remove} disabled={bot.status === "working"}
+            title={bot.status === "working" ? "Wait until it finishes working" : "Delete this bot"}>Delete bot</button>
         </aside>
       )}
 
-      {creating && <NewBot onClose={() => setCreating(false)} onCreate={async (b) => {
-        const made = live ? await api.create(b) : b;
-        setBots((bs) => (bs.some((x) => x.id === made.id) ? bs : [...bs, made]));
-        setChats((c) => ({ ...c, [made.id]: [] })); setActiveId(made.id); setCreating(false);
-      }} />}
+      {newBotDialog}
     </div>
   );
 }
