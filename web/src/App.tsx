@@ -1,0 +1,203 @@
+import { useState, type ReactNode } from "react";
+import { Avatar } from "./Avatar";
+import * as seed from "./data";
+import type { Bot, Message, Shape } from "./data";
+
+const COLORS = ["#5b5bd6", "#12a594", "#e54d2e", "#ffb224", "#d6409f", "#0090ff"];
+const SHAPES: Shape[] = ["round", "square", "tall", "wide"];
+
+// Tiny markdown: **bold** and "- " lists. Enough for bot replies.
+function Md({ text }: { text: string }) {
+  const inline = (s: string) =>
+    s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : p));
+  const out: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) out.push(<ul key={out.length}>{list.map((l, i) => <li key={i}>{inline(l)}</li>)}</ul>);
+    list = [];
+  };
+  for (const line of text.split("\n")) {
+    if (line.startsWith("- ")) list.push(line.slice(2));
+    else {
+      flush();
+      if (line.trim()) out.push(<p key={out.length}>{inline(line)}</p>);
+    }
+  }
+  flush();
+  return <>{out}</>;
+}
+
+function StatusDot({ status }: { status: Bot["status"] }) {
+  return <span className={`dot ${status}`} title={status} />;
+}
+
+export default function App() {
+  const [bots, setBots] = useState<Bot[]>(seed.bots);
+  const [chats, setChats] = useState<Record<string, Message[]>>(seed.chats);
+  const [activeId, setActiveId] = useState(seed.bots[0].id);
+  const [panel, setPanel] = useState(true);
+  const [draft, setDraft] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const bot = bots.find((b) => b.id === activeId)!;
+  const msgs = chats[bot.id] ?? [];
+  const setBot = (patch: Partial<Bot>) => setBots((bs) => bs.map((b) => (b.id === bot.id ? { ...b, ...patch } : b)));
+  const push = (m: Message) => setChats((c) => ({ ...c, [bot.id]: [...(c[bot.id] ?? []), m] }));
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    push({ kind: "user", text, time });
+    push({ kind: "bot", text: "The backend isn't connected yet. This is the UI prototype.", time });
+    setDraft("");
+  };
+
+  const decide = (ok: boolean) => {
+    setChats((c) => ({
+      ...c,
+      [bot.id]: c[bot.id].map((m) =>
+        m.kind === "approval" ? { kind: "step", tool: ok ? "approved" : "declined", detail: m.action + " · " + m.detail } : m,
+      ),
+    }));
+    setBot({ status: "idle", activity: "Idle" });
+  };
+
+  const shown = bots.filter((b) => (b.name + b.role).toLowerCase().includes(query.toLowerCase()));
+  const needsYou = bots.filter((b) => b.status === "needs-you").length;
+
+  return (
+    <div className={`app ${panel ? "with-panel" : ""}`}>
+      <aside className="sidebar">
+        <div className="brand">
+          <svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#5b5bd6" /><path d="M16 6l2.6 7.4L26 16l-7.4 2.6L16 26l-2.6-7.4L6 16l7.4-2.6z" fill="#fff" /></svg>
+          <span>nova-bot</span>
+        </div>
+        <input className="search" placeholder="Search bots" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {needsYou > 0 && <div className="inbox">{needsYou} waiting for you</div>}
+        <div className="section">
+          <span>Bots</span>
+          <button className="icon" title="New bot" onClick={() => setCreating(true)}>+</button>
+        </div>
+        <nav className="roster">
+          {shown.map((b) => (
+            <button key={b.id} className={`row ${b.id === activeId ? "active" : ""}`} onClick={() => setActiveId(b.id)}>
+              <div className="av"><Avatar color={b.color} shape={b.shape} /><StatusDot status={b.status} /></div>
+              <div className="meta">
+                <div className="top"><b>{b.name}</b><time>{b.time}</time></div>
+                <div className="last">{b.last}</div>
+              </div>
+            </button>
+          ))}
+        </nav>
+        <div className="foot">
+          <a>Routines</a><a>Apps</a><a>Settings</a>
+          <small>open source · self-hosted</small>
+        </div>
+      </aside>
+
+      <main className="chat">
+        <header>
+          <button className="who" onClick={() => setPanel(!panel)} title="Show details">
+            <Avatar color={bot.color} shape={bot.shape} size={28} />
+            <div><b>{bot.name}</b><small>{bot.role} · {bot.activity}</small></div>
+          </button>
+        </header>
+        <div className="messages">
+          {msgs.map((m, i) => {
+            if (m.kind === "user") return <div key={i} className="msg user"><Md text={m.text} /></div>;
+            if (m.kind === "bot") return <div key={i} className="msg bot"><Md text={m.text} /></div>;
+            if (m.kind === "step") return <div key={i} className="step"><span>{m.tool}</span>{m.detail}</div>;
+            return (
+              <div key={i} className="card">
+                <div className="card-title">Needs your OK · {m.action}</div>
+                <div className="card-body">{m.detail}</div>
+                <div className="card-actions">
+                  <button onClick={() => decide(false)}>Not now</button>
+                  <button className="primary" onClick={() => decide(true)}>Allow</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="composer">
+          <select className="model" value={bot.model} onChange={(e) => setBot({ model: e.target.value })}>
+            {(seed.MODELS[bot.harness] ?? [bot.model]).map((m) => <option key={m}>{m}</option>)}
+          </select>
+          <div className="input">
+            <textarea
+              rows={1} placeholder={`Message ${bot.name}`} value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+            />
+            <button className="send" onClick={send} disabled={!draft.trim()}>↑</button>
+          </div>
+        </div>
+      </main>
+
+      {panel && (
+        <aside className="panel">
+          <div className="profile">
+            <Avatar color={bot.color} shape={bot.shape} size={56} />
+            <b>{bot.name}</b>
+            <small>{bot.role} · runs on {bot.harness}</small>
+          </div>
+          <h4>Screen</h4>
+          <div className="screen">
+            <div className="screen-bar"><i /><i /><i /><span>{bot.status === "working" ? "github.com/vercel-labs/agent-browser" : "idle"}</span></div>
+            <div className="screen-body">{bot.status === "working" ? "Live view" : "Nothing on screen"}</div>
+          </div>
+          <h4>Routines</h4>
+          {(seed.routines[bot.id] ?? []).map((r) => (
+            <div key={r.name} className="item"><b>{r.name}</b><small>{r.paused ? "Paused" : r.when}</small></div>
+          ))}
+          <h4>Memory</h4>
+          {(seed.memory[bot.id] ?? []).map((m) => <div key={m} className="item"><small>{m}</small></div>)}
+        </aside>
+      )}
+
+      {creating && <NewBot onClose={() => setCreating(false)} onCreate={(b) => {
+        setBots((bs) => [...bs, b]); setChats((c) => ({ ...c, [b.id]: [] })); setActiveId(b.id); setCreating(false);
+      }} />}
+    </div>
+  );
+}
+
+function NewBot({ onClose, onCreate }: { onClose: () => void; onCreate: (b: Bot) => void }) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("");
+  const [color, setColor] = useState(COLORS[4]);
+  const [shape, setShape] = useState<Shape>("round");
+  const [harness, setHarness] = useState("claude-code");
+  const create = () =>
+    onCreate({
+      id: name.toLowerCase().replace(/\W+/g, "-") + "-" + Date.now().toString(36), name, role: role || "Assistant",
+      color, shape, harness, model: seed.MODELS[harness][0], status: "idle", activity: "Idle", last: "New bot", time: "now",
+    });
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head"><Avatar color={color} shape={shape} size={64} /><h3>New bot</h3></div>
+        <label>Name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Scout" /></label>
+        <label>What does it do?<input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Research and summaries" /></label>
+        <div className="pick">
+          {COLORS.map((c) => <button key={c} className={c === color ? "on" : ""} style={{ background: c }} onClick={() => setColor(c)} />)}
+        </div>
+        <div className="pick">
+          {SHAPES.map((s) => <button key={s} className={`shape ${s === shape ? "on" : ""}`} onClick={() => setShape(s)}><Avatar color={color} shape={s} size={30} /></button>)}
+        </div>
+        <label>Runs on
+          <select value={harness} onChange={(e) => setHarness(e.target.value)}>
+            <option value="claude-code">Claude Code CLI</option>
+            <option value="codex">Codex CLI</option>
+          </select>
+        </label>
+        <div className="card-actions">
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={!name.trim()} onClick={create}>Create</button>
+        </div>
+      </div>
+    </div>
+  );
+}

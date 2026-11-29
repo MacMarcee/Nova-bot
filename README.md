@@ -6,6 +6,8 @@ and runs on the agent CLI you already pay for (Claude Code first).
 
 > Early prototype. Not affiliated with xAI.
 
+![nova-bot UI](docs/img/ui-prototype.png)
+
 ## Features (planned)
 
 - **Bot roster**: many bots, each with a role, avatar and default model
@@ -35,3 +37,9 @@ Coming soon: one script on a fresh Ubuntu VPS.
 ## License
 
 MIT
+
+## Run the UI locally
+
+```bash
+cd web && npm install && npm run dev   # http://localhost:5173
+```
