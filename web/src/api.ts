@@ -35,9 +35,28 @@ export const api = {
   create: (b: Partial<Bot>) => req<Bot & { updated_at: number }>("/bots", { method: "POST", body: JSON.stringify(b) }).then(toBot),
   update: (id: string, patch: Partial<Bot>) => req(`/bots/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   remove: (id: string) => req(`/bots/${id}`, { method: "DELETE" }),
+  setApps: (id: string, apps_off: string[]) => req(`/bots/${id}`, { method: "PATCH", body: JSON.stringify({ apps_off }) }),
+  apps: () => req<AppInfo[]>("/apps"),
+  settings: () => req<Settings>("/settings"),
+  saveSettings: (s: Settings) => req<Settings>("/settings", { method: "PATCH", body: JSON.stringify(s) }),
+  routines: () => req<Routine[]>("/routines"),
+  createRoutine: (r: Partial<Routine>) => req<Routine>("/routines", { method: "POST", body: JSON.stringify(r) }),
+  updateRoutine: (id: number, r: Partial<Routine>) => req<Routine>(`/routines/${id}`, { method: "PATCH", body: JSON.stringify(r) }),
+  deleteRoutine: (id: number) => req(`/routines/${id}`, { method: "DELETE" }),
+  runRoutine: (id: number) => req<Routine>(`/routines/${id}/run`, { method: "POST" }),
 };
+
+export interface AppInfo { id: string; label: string; about: string; tools: string[] }
+export interface Settings { default_model?: string; about_you?: string; theme?: string }
+export interface Routine {
+  id: number; bot_id: string; name: string; prompt: string;
+  kind: "daily" | "interval" | "webhook"; time: string; days: string; every_hours: number;
+  token: string; paused: boolean; last_run: number | null; next_run: number | null;
+}
 
 export type ServerEvent =
   | { type: "bot"; bot: Bot & { updated_at: number } }
   | { type: "message"; message: ServerMessage }
-  | { type: "deleted"; id: string };
+  | { type: "deleted"; id: string }
+  | { type: "routine"; routine: Routine }
+  | { type: "routine_deleted"; id: number };

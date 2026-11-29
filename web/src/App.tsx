@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, toBot, toMessage, type ServerEvent } from "./api";
+import { api, toBot, toMessage, type Routine, type ServerEvent, type Settings } from "./api";
 import { Avatar } from "./Avatar";
+import { AppsPage, RoutinesPage, SettingsPage, schedule } from "./Pages";
 import * as seed from "./data";
 import type { Bot, Message, Shape } from "./data";
 
@@ -42,14 +43,31 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [live, setLive] = useState(false); // true when nova-server answers
   const [models, setModels] = useState<Record<string, string[]>>(seed.MODELS);
+  const [view, setView] = useState<"chat" | "routines" | "apps" | "settings">("chat");
+  const [routines, setRoutines] = useState<Routine[]>([]);
+  const [settings, setSettings] = useState<Settings>({});
 
   // Load real bots; keep the demo data if the server isn't running.
   useEffect(() => {
     api.bots().then((bs) => {
       setLive(true); setBots(bs); setChats({}); if (bs[0]) setActiveId(bs[0].id);
       api.harnesses().then((hs) => setModels(Object.fromEntries(hs.map((h) => [h.id, h.models]))));
+      api.routines().then(setRoutines);
+      api.settings().then(setSettings);
     }).catch(() => {});
   }, []);
+
+  // Theme: "system" follows Windows; light/dark override it.
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const t = settings.theme || "system";
+      document.documentElement.dataset.theme = t === "system" ? (mq.matches ? "dark" : "light") : t;
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [settings.theme]);
 
   // Live updates from the server.
   useEffect(() => {
@@ -62,6 +80,12 @@ export default function App() {
         setBots((bs) => (bs.some((x) => x.id === b.id) ? bs.map((x) => (x.id === b.id ? b : x)) : [...bs, b]));
       } else if (ev.type === "deleted") {
         setBots((bs) => bs.filter((x) => x.id !== ev.id));
+        setRoutines((rs) => rs.filter((r) => r.bot_id !== ev.id));
+      } else if (ev.type === "routine") {
+        const r = ev.routine;
+        setRoutines((rs) => (rs.some((x) => x.id === r.id) ? rs.map((x) => (x.id === r.id ? r : x)) : [...rs, r]));
+      } else if (ev.type === "routine_deleted") {
+        setRoutines((rs) => rs.filter((r) => r.id !== ev.id));
       } else {
         const m = toMessage(ev.message);
         setChats((c) => {
@@ -79,7 +103,7 @@ export default function App() {
     if (live && activeId && !chats[activeId]) api.messages(activeId).then((ms) => setChats((c) => ({ ...c, [activeId]: ms })));
   }, [live, activeId]);
 
-  const newBotDialog = creating && <NewBot onClose={() => setCreating(false)} onCreate={async (b) => {
+  const newBotDialog = creating && <NewBot defaultModel={settings.default_model} onClose={() => setCreating(false)} onCreate={async (b) => {
     const made = live ? await api.create(b) : b;
     setBots((bs) => (bs.some((x) => x.id === made.id) ? bs : [...bs, made]));
     setChats((c) => ({ ...c, [made.id]: [] })); setActiveId(made.id); setCreating(false);
@@ -133,7 +157,7 @@ export default function App() {
   const needsYou = bots.filter((b) => b.status === "needs-you").length;
 
   return (
-    <div className={`app ${panel ? "with-panel" : ""}`}>
+    <div className={`app ${panel && view === "chat" ? "with-panel" : ""}`}>
       <aside className="sidebar">
         <div className="brand">
           <svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#5b5bd6" /><path d="M16 6l2.6 7.4L26 16l-7.4 2.6L16 26l-2.6-7.4L6 16l7.4-2.6z" fill="#fff" /></svg>
@@ -158,12 +182,21 @@ export default function App() {
           ))}
         </nav>
         <div className="foot">
-          <a>Routines</a><a>Apps</a><a>Settings</a>
+          {(["routines", "apps", "settings"] as const).map((v) => (
+            <a key={v} className={view === v ? "on" : ""} onClick={() => (live ? setView(view === v ? "chat" : v) : alert("Start nova-server to use this."))}>
+              {v[0].toUpperCase() + v.slice(1)}
+            </a>
+          ))}
           <small>open source · self-hosted</small>
         </div>
       </aside>
 
-      <main className="chat">
+      {view === "routines" && <RoutinesPage bots={bots} routines={routines} onClose={() => setView("chat")} onOpenBot={(id) => { setActiveId(id); setView("chat"); }} />}
+      {view === "apps" && <AppsPage bots={bots} activeId={bot.id} onClose={() => setView("chat")} />}
+      {view === "settings" && <SettingsPage settings={settings} models={models["claude-code"] ?? []} onClose={() => setView("chat")}
+        onSave={async (s) => { try { setSettings(await api.saveSettings(s)); } catch (e) { alert(String(e)); } }} />}
+
+      {view === "chat" && <main className="chat">
         <header>
           <button className="who" onClick={() => setPanel(!panel)} title="Show details">
             <Avatar color={bot.color} shape={bot.shape} size={28} />
@@ -202,9 +235,9 @@ export default function App() {
             <button className="send" onClick={send} disabled={!draft.trim()}>↑</button>
           </div>
         </div>
-      </main>
+      </main>}
 
-      {panel && (
+      {panel && view === "chat" && (
         <aside className="panel">
           <div className="profile">
             <Avatar color={bot.color} shape={bot.shape} size={56} />
@@ -217,10 +250,16 @@ export default function App() {
             <div className="screen-body">{bot.status === "working" ? "Live view" : "Nothing on screen"}</div>
           </div>
           <h4>Routines</h4>
-          {!(seed.routines[bot.id] ?? []).length && <div className="item"><small>No routines yet</small></div>}
-          {(seed.routines[bot.id] ?? []).map((r) => (
-            <div key={r.name} className="item"><b>{r.name}</b><small>{r.paused ? "Paused" : r.when}</small></div>
-          ))}
+          {(() => {
+            const list = live
+              ? routines.filter((r) => r.bot_id === bot.id).map((r) => ({ name: r.name, when: schedule(r), paused: r.paused }))
+              : seed.routines[bot.id] ?? [];
+            return <>
+              {!list.length && <div className="item"><small>No routines yet</small></div>}
+              {list.map((r) => <div key={r.name} className="item"><b>{r.name}</b><small>{r.paused ? "Paused" : r.when}</small></div>)}
+              {live && <button className="link" onClick={() => setView("routines")}>Manage routines</button>}
+            </>;
+          })()}
           <h4>Memory</h4>
           {!(seed.memory[bot.id] ?? []).length && <div className="item"><small>Kept in the bot's MEMORY.md</small></div>}
           {(seed.memory[bot.id] ?? []).map((m) => <div key={m} className="item"><small>{m}</small></div>)}
@@ -234,7 +273,7 @@ export default function App() {
   );
 }
 
-function NewBot({ onClose, onCreate }: { onClose: () => void; onCreate: (b: Bot) => void }) {
+function NewBot({ onClose, onCreate, defaultModel }: { onClose: () => void; onCreate: (b: Bot) => void; defaultModel?: string }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [color, setColor] = useState(COLORS[4]);
@@ -243,7 +282,8 @@ function NewBot({ onClose, onCreate }: { onClose: () => void; onCreate: (b: Bot)
   const create = () =>
     onCreate({
       id: name.toLowerCase().replace(/\W+/g, "-") + "-" + Date.now().toString(36), name, role: role || "Assistant",
-      color, shape, harness, model: seed.MODELS[harness][0], status: "idle", activity: "Idle", last: "New bot", time: "now",
+      color, shape, harness, status: "idle",
+      model: defaultModel && seed.MODELS[harness].includes(defaultModel) ? defaultModel : seed.MODELS[harness][0], activity: "Idle", last: "New bot", time: "now",
     });
   return (
     <div className="overlay" onClick={onClose}>

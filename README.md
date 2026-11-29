@@ -14,10 +14,15 @@ on the agent CLI you already pay for (Claude Code first).
 - **Chat** with live tool steps, in your browser
 - **Harness-agnostic**: Claude Code CLI now; Codex CLI and others next
 - **Local**: runs on your PC, nothing in the cloud but the model
-- **Routines**: schedules and webhooks
+- **Routines** (built): message a bot daily at a time (optionally on set weekdays),
+  every N hours, or when a program POSTs to its webhook `http://127.0.0.1:<port>/api/hooks/<token>`.
+  They only run while nova-bot is open; one missed while the PC was off runs once on start.
+- **Apps** (built): per bot, switch Web, Files, Terminal and Helpers on or off
+  (blocked via Claude Code's `--disallowedTools`).
+- **Settings** (built): default model for new bots, "About you" shared with every bot, light/dark theme.
 - **Bots message each other**
 - **Computer use**: a browser per bot
-- **Memory** per bot plus shared facts about you
+- **Memory** per bot
 
 ## Layout
 

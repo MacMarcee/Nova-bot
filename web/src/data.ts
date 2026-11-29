@@ -13,6 +13,7 @@ export interface Bot {
   activity: string; // what it's doing right now
   last: string; // last line in the roster
   time: string;
+  apps_off?: string[]; // app ids this bot may not use
 }
 
 export type Message =

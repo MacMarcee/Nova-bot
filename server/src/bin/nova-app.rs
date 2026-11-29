@@ -32,6 +32,12 @@ fn probe(addr: &str) -> Option<bool> {
     Some(String::from_utf8_lossy(&buf[..n]).contains(" 200 "))
 }
 
+fn profile_in_use(profile: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    let lock = profile.join("lockfile");
+    lock.exists() && std::fs::OpenOptions::new().read(true).share_mode(0).open(&lock).is_err()
+}
+
 fn edge() -> Option<PathBuf> {
     ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"].iter()
         .filter_map(|v| std::env::var(v).ok())
@@ -75,12 +81,17 @@ fn main() {
     let url = format!("http://{addr}");
     match edge() {
         Some(edge) => {
-            // Own profile, so this process lives exactly as long as the app window.
+            let profile = data.join("app-window");
             let _ = Command::new(edge)
                 .arg(format!("--app={url}"))
-                .arg(format!("--user-data-dir={}", data.join("app-window").display()))
+                .arg(format!("--user-data-dir={}", profile.display()))
                 .args(["--no-first-run", "--window-size=1280,820"])
                 .status();
+            // If a nova-bot window was already open, Edge hands over to it and returns at once.
+            // Edge keeps <profile>\lockfile locked while any of its windows are open: wait for that.
+            while profile_in_use(&profile) {
+                std::thread::sleep(Duration::from_secs(1));
+            }
         }
         None => {
             // No Edge: open the default browser and keep the server running until it's stopped.

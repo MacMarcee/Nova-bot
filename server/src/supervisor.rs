@@ -10,6 +10,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 pub fn system_prompt(app: &App, bot: &Bot) -> String {
     let api = format!("http://{}", app.addr);
+    let about = app.db.setting("about_you");
+    let about = if about.trim().is_empty() { String::new() } else { format!("\n\nAbout the user (shared by all bots):\n{}", about.trim()) };
     format!(
         "You are {name}, a persistent AI bot in nova-bot, a self-hosted team of bots. Your role: {role}.\n\
          Your bot id is `{id}`. Your working folder is your own and persists between tasks.\n\n\
@@ -19,7 +21,7 @@ pub fn system_prompt(app: &App, bot: &Bot) -> String {
          Other bots: list them with `curl -s {api}/api/bots`. Ask one and wait for its answer with \
          `curl -s -X POST {api}/api/bots/<bot_id>/messages -H 'content-type: application/json' \
          -d '{{\"text\":\"...\",\"from\":\"{id}\",\"wait\":true}}'`. Only delegate when it really helps.\n\n\
-         Answer concisely in plain English.",
+         Answer concisely in plain English.{about}",
         name = bot.name, role = bot.role, id = bot.id
     )
 }
@@ -78,7 +80,10 @@ async fn attempt(app: &App, bot: &mut Bot, prompt: &str) -> Result<String, Strin
     let dir = app.data_dir.join("bots").join(&bot.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let system = system_prompt(app, bot);
-    let mut cmd = h.command(&Turn { prompt, system: &system, model: &bot.model, session: bot.session_id.as_deref() });
+    let blocked = crate::apps::blocked_tools(&bot.apps_off);
+    let mut cmd = h.command(&Turn {
+        prompt, system: &system, model: &bot.model, session: bot.session_id.as_deref(), blocked_tools: &blocked,
+    });
     cmd.current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {e}", h.label()))?;
 

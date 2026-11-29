@@ -17,6 +17,7 @@ pub struct Turn<'a> {
     pub system: &'a str,
     pub model: &'a str,
     pub session: Option<&'a str>,
+    pub blocked_tools: &'a [&'a str],
 }
 
 pub trait Harness: Send + Sync {
@@ -47,6 +48,9 @@ impl Harness for ClaudeCode {
         let mut c = Command::new(bin);
         c.args(["-p", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"])
             .args(["--model", t.model, "--append-system-prompt", t.system]);
+        if !t.blocked_tools.is_empty() {
+            c.args(["--disallowedTools", &t.blocked_tools.join(",")]);
+        }
         if let Some(s) = t.session {
             c.args(["--resume", s]);
         }
@@ -118,5 +122,17 @@ mod tests {
         assert_eq!(h.parse(r#"{"type":"result","subtype":"success","is_error":false,"result":"Done"}"#), vec![Event::Done("Done".into())]);
         assert_eq!(h.parse(r#"{"type":"result","is_error":true,"result":"boom"}"#), vec![Event::Error("boom".into())]);
         assert!(h.parse("not json").is_empty());
+    }
+
+    #[test]
+    fn passes_blocked_tools_to_claude() {
+        let args = |blocked: &[&str]| {
+            let t = Turn { prompt: "", system: "", model: "m", session: None, blocked_tools: blocked };
+            ClaudeCode.command(&t).as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>()
+        };
+        assert!(!args(&[]).contains(&"--disallowedTools".to_string()));
+        let a = args(&["WebSearch", "WebFetch"]);
+        let i = a.iter().position(|x| x == "--disallowedTools").unwrap();
+        assert_eq!(a[i + 1], "WebSearch,WebFetch");
     }
 }
