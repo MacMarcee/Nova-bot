@@ -9,17 +9,18 @@ export interface Bot {
   shape: Shape;
   harness: string;
   model: string;
-  status: "idle" | "working" | "needs-you";
+  status: "idle" | "working" | "needs-you" | "error";
   activity: string; // what it's doing right now
   last: string; // last line in the roster
   time: string;
 }
 
 export type Message =
-  | { kind: "user"; text: string; time: string }
-  | { kind: "bot"; text: string; time: string }
-  | { kind: "step"; tool: string; detail: string }
-  | { kind: "approval"; action: string; detail: string };
+  | { kind: "user"; text: string; time: string; id?: number; sender?: string | null }
+  | { kind: "bot"; text: string; time: string; id?: number }
+  | { kind: "error"; text: string; id?: number }
+  | { kind: "step"; tool: string; detail: string; id?: number }
+  | { kind: "approval"; action: string; detail: string; id?: number };
 
 export interface Routine {
   name: string;

@@ -30,11 +30,15 @@ and runs on the agent CLI you already pay for (Claude Code first).
 | `docs/grok-bot/` | Notes on how Grok Bot works |
 | `legacy/` | The old Nova Windows desktop app |
 
-## Run the UI locally
+## Run locally
 
 ```bash
-cd web && npm install && npm run dev   # http://localhost:5173
+cd web && npm install && npm run build          # UI
+cd ../server && cargo run                       # http://127.0.0.1:8080
 ```
+
+Needs the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) logged in.
+Without the server, `npm run dev` in `web/` shows demo data.
 
 ## Self-host
 

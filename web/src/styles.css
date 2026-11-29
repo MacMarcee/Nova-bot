@@ -102,3 +102,9 @@ input, textarea, select { font: inherit; color: inherit; }
   .app, .app.with-panel { grid-template-columns: 1fr; }
   .sidebar, .panel { display: none; }
 }
+.demo { font-size: 12px; color: var(--muted); padding: 0 8px; }
+.step.error { color: #ce2c31; }
+.step.error span { color: #ce2c31; border-color: #fdd8d8; background: #fff7f7; }
+.msg.user.from-bot { align-self: flex-start; background: var(--bg); border-radius: 16px 16px 16px 4px; }
+.msg.user.from-bot small { display: block; color: var(--muted); font-size: 11px; }
+.dot.error { background: #e5484d; }

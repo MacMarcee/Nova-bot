@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, toBot, toMessage, type ServerEvent } from "./api";
 import { Avatar } from "./Avatar";
 import * as seed from "./data";
 import type { Bot, Message, Shape } from "./data";
@@ -39,19 +40,61 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
+  const [live, setLive] = useState(false); // true when nova-server answers
+  const [models, setModels] = useState<Record<string, string[]>>(seed.MODELS);
 
-  const bot = bots.find((b) => b.id === activeId)!;
+  // Load real bots; keep the demo data if the server isn't running.
+  useEffect(() => {
+    api.bots().then((bs) => {
+      setLive(true); setBots(bs); setChats({}); if (bs[0]) setActiveId(bs[0].id);
+      api.harnesses().then((hs) => setModels(Object.fromEntries(hs.map((h) => [h.id, h.models]))));
+    }).catch(() => {});
+  }, []);
+
+  // Live updates from the server.
+  useEffect(() => {
+    if (!live) return;
+    const es = new EventSource("/api/events");
+    es.onmessage = (e) => {
+      const ev: ServerEvent = JSON.parse(e.data);
+      if (ev.type === "bot") {
+        const b = toBot(ev.bot);
+        setBots((bs) => (bs.some((x) => x.id === b.id) ? bs.map((x) => (x.id === b.id ? b : x)) : [...bs, b]));
+      } else if (ev.type === "deleted") {
+        setBots((bs) => bs.filter((x) => x.id !== ev.id));
+      } else {
+        const m = toMessage(ev.message);
+        setChats((c) => {
+          const list = c[ev.message.bot_id];
+          if (!list || list.some((x) => x.id === m.id)) return c; // not loaded yet, or a duplicate
+          return { ...c, [ev.message.bot_id]: [...list, m] };
+        });
+      }
+    };
+    return () => es.close();
+  }, [live]);
+
+  // Load a bot's chat the first time you open it.
+  useEffect(() => {
+    if (live && activeId && !chats[activeId]) api.messages(activeId).then((ms) => setChats((c) => ({ ...c, [activeId]: ms })));
+  }, [live, activeId]);
+
+  const bot = bots.find((b) => b.id === activeId) ?? bots[0];
   const msgs = chats[bot.id] ?? [];
-  const setBot = (patch: Partial<Bot>) => setBots((bs) => bs.map((b) => (b.id === bot.id ? { ...b, ...patch } : b)));
+  const setBot = (patch: Partial<Bot>) => {
+    setBots((bs) => bs.map((b) => (b.id === bot.id ? { ...b, ...patch } : b)));
+    if (live) api.update(bot.id, patch);
+  };
   const push = (m: Message) => setChats((c) => ({ ...c, [bot.id]: [...(c[bot.id] ?? []), m] }));
 
   const send = () => {
     const text = draft.trim();
     if (!text) return;
+    setDraft("");
+    if (live) { api.send(bot.id, text); return; }
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     push({ kind: "user", text, time });
-    push({ kind: "bot", text: "The backend isn't connected yet. This is the UI prototype.", time });
-    setDraft("");
+    push({ kind: "bot", text: "Demo mode: start nova-server to talk to real bots.", time });
   };
 
   const decide = (ok: boolean) => {
@@ -75,6 +118,7 @@ export default function App() {
           <span>nova-bot</span>
         </div>
         <input className="search" placeholder="Search bots" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {!live && <div className="demo">Demo data · server not running</div>}
         {needsYou > 0 && <div className="inbox">{needsYou} waiting for you</div>}
         <div className="section">
           <span>Bots</span>
@@ -106,8 +150,10 @@ export default function App() {
         </header>
         <div className="messages">
           {msgs.map((m, i) => {
+            if (m.kind === "user" && m.sender) return <div key={i} className="msg user from-bot"><small>from {m.sender}</small><Md text={m.text} /></div>;
             if (m.kind === "user") return <div key={i} className="msg user"><Md text={m.text} /></div>;
             if (m.kind === "bot") return <div key={i} className="msg bot"><Md text={m.text} /></div>;
+            if (m.kind === "error") return <div key={i} className="step error"><span>error</span>{m.text}</div>;
             if (m.kind === "step") return <div key={i} className="step"><span>{m.tool}</span>{m.detail}</div>;
             return (
               <div key={i} className="card">
@@ -123,7 +169,7 @@ export default function App() {
         </div>
         <div className="composer">
           <select className="model" value={bot.model} onChange={(e) => setBot({ model: e.target.value })}>
-            {(seed.MODELS[bot.harness] ?? [bot.model]).map((m) => <option key={m}>{m}</option>)}
+            {(models[bot.harness] ?? [bot.model]).map((m) => <option key={m}>{m}</option>)}
           </select>
           <div className="input">
             <textarea
@@ -149,16 +195,20 @@ export default function App() {
             <div className="screen-body">{bot.status === "working" ? "Live view" : "Nothing on screen"}</div>
           </div>
           <h4>Routines</h4>
+          {!(seed.routines[bot.id] ?? []).length && <div className="item"><small>No routines yet</small></div>}
           {(seed.routines[bot.id] ?? []).map((r) => (
             <div key={r.name} className="item"><b>{r.name}</b><small>{r.paused ? "Paused" : r.when}</small></div>
           ))}
           <h4>Memory</h4>
+          {!(seed.memory[bot.id] ?? []).length && <div className="item"><small>Kept in the bot's MEMORY.md</small></div>}
           {(seed.memory[bot.id] ?? []).map((m) => <div key={m} className="item"><small>{m}</small></div>)}
         </aside>
       )}
 
-      {creating && <NewBot onClose={() => setCreating(false)} onCreate={(b) => {
-        setBots((bs) => [...bs, b]); setChats((c) => ({ ...c, [b.id]: [] })); setActiveId(b.id); setCreating(false);
+      {creating && <NewBot onClose={() => setCreating(false)} onCreate={async (b) => {
+        const made = live ? await api.create(b) : b;
+        setBots((bs) => (bs.some((x) => x.id === made.id) ? bs : [...bs, made]));
+        setChats((c) => ({ ...c, [made.id]: [] })); setActiveId(made.id); setCreating(false);
       }} />}
     </div>
   );
