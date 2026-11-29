@@ -1,8 +1,8 @@
 # nova-bot
 
-An open-source, self-hosted alternative to Grok Bot. A team of always-on AI
-bots on your own VPS. Each bot has a name, memory, routines and its own screen,
-and runs on the agent CLI you already pay for (Claude Code first).
+An open-source, self-hosted alternative to Grok Bot. A team of AI bots that
+runs on your own Windows PC. Each bot has a name, memory and routines, and runs
+on the agent CLI you already pay for (Claude Code first).
 
 > Early prototype. Not affiliated with xAI.
 
@@ -11,12 +11,12 @@ and runs on the agent CLI you already pay for (Claude Code first).
 ## Features (planned)
 
 - **Bot roster**: many bots, each with a role, avatar and default model
-- **Chat** with live tool steps, from any browser
+- **Chat** with live tool steps, in your browser
 - **Harness-agnostic**: Claude Code CLI now; Codex CLI and others next
-- **Always-on**: runs on your VPS, keeps working with your laptop closed
+- **Local**: runs on your PC, nothing in the cloud but the model
 - **Routines**: schedules and webhooks
 - **Bots message each other**
-- **Computer use**: a browser per bot, which you can watch live or take over
+- **Computer use**: a browser per bot
 - **Memory** per bot plus shared facts about you
 
 ## Layout
@@ -25,24 +25,48 @@ and runs on the agent CLI you already pay for (Claude Code first).
 |---|---|
 | `web/` | UI (Vite + React + TypeScript) |
 | `server/` | Backend (Rust) |
-| `deploy/` | VPS setup and auto-deploy |
+| `start.cmd` | Build and start everything on Windows |
 | `docs/architecture.md` | How nova-bot is built |
 | `docs/grok-bot/` | Notes on how Grok Bot works |
 | `legacy/` | The old Nova Windows desktop app |
 
-## Run locally
+## Install on Windows (once)
 
-```bash
-cd web && npm install && npm run build          # UI
-cd ../server && cargo run                       # http://127.0.0.1:8080
+In PowerShell:
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id Rustlang.Rustup
+winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+irm https://claude.ai/install.ps1 | iex      # Claude Code, native claude.exe
 ```
 
-Needs the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) logged in.
+Open a new terminal, run `claude` once to log in, then:
+
+```powershell
+git clone https://github.com/MacMarcee/Nova-bot.git
+```
+
+Use the native `claude.exe` from the line above. The npm `claude.cmd` can't take
+nova-bot's multi-line prompts.
+
+## Start
+
+Double-click **`start.cmd`**. It builds the UI and server (slow the first time,
+fast after), starts the server and opens http://127.0.0.1:8080. Close the window
+to stop it. Your bots and chats live in `data\`.
+
+- **Desktop shortcut:** right-click `start.cmd` → *Send to* → *Desktop (create shortcut)*.
+- **Start with Windows:** put that shortcut in the folder that `Win+R` → `shell:startup` opens.
+- **Update:** `git pull`, then `start.cmd` again.
+
+> **Bots have full access to your PC.** They run Claude Code with
+> `--dangerously-skip-permissions` as your Windows user. Only give them tasks you
+> would run yourself. The server listens on 127.0.0.1 only, so other devices
+> can't reach it.
+
 Without the server, `npm run dev` in `web/` shows demo data.
-
-## Self-host
-
-Coming soon: one script on a fresh Ubuntu VPS.
 
 ## License
 

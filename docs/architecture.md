@@ -1,14 +1,14 @@
 # nova-bot architecture
 
-One Linux VPS runs everything. You open the UI from any browser. Bots keep
-working when your laptop is closed. Spec for what we copy: [grok-bot/](grok-bot/README.md).
+Everything runs on your own Windows PC. You open the UI in your browser at
+http://127.0.0.1:8080. Bots work while the PC is on and `start.cmd` is running. Spec for what we copy: [grok-bot/](grok-bot/README.md).
 
 ## Big picture
 
 ```
  Browser (desktop / phone)
-     │ HTTPS (Caddy, password)
- ┌───▼──────────────────────── VPS: Ubuntu ───────────────────────────────┐
+     │ http://127.0.0.1:8080 (this PC only)
+ ┌───▼──────────────────────── Your Windows PC ────────────────────────────┐
  │ nova-server (Rust: axum + tokio + SQLite)                             │
  │   api        REST + WebSocket (bots, chats, events), serves web/dist   │
  │   supervisor starts each bot run, restarts on crash, collects logs     │
@@ -20,9 +20,8 @@ working when your laptop is closed. Spec for what we copy: [grok-bot/](grok-bot/
  │   claude -p --output-format stream-json   (one process per turn)       │
  │      └─ tools: shell, files, agent-browser (computer use), MCP         │
  │                                                                        │
- │ /srv/nova/state     SQLite db, bot memory, skills (backed up)          │
- │ /srv/nova/bots/<id> each bot's workspace (scratch, can be wiped)       │
- │ Xvfb :N + noVNC     one screen per bot, live view + take control       │
+ │ data\nova.db        SQLite db                                         │
+ │ data\bots\<id>      each bot's folder + MEMORY.md                      │
  └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -30,15 +29,15 @@ working when your laptop is closed. Spec for what we copy: [grok-bot/](grok-bot/
 
 - **Harness-agnostic.** We don't write an agent loop. Every turn spawns a harness
   CLI in the bot's folder and streams its JSON events to the UI. You use the
-  subscription you already pay for (e.g. Claude Code login on the VPS).
+  subscription you already pay for (your Claude Code login on this PC).
   Adapter trait: `start(turn) -> stream of events`, `models() -> list`.
 - **Rust** for the server: one small binary, low memory, hard to crash.
-- **One shared computer, one screen per bot**, like Grok Bot. Not a security wall
-  between your own bots; the VPS is your wall.
+- **Your PC is the computer.** Bots run with your Windows account's full access
+  (`--dangerously-skip-permissions`). There is no sandbox between a bot and your files.
 - **State vs scratch.** `state/` is precious (db, memory, skills). `bots/<id>/` is
   the bot's working folder and can be rebuilt.
 - **Self-healing.** The supervisor retries failed turns, kills hung ones (timeout),
-  and logs everything. systemd restarts the server.
+  and logs everything.
 
 ## Data (SQLite)
 
@@ -62,21 +61,19 @@ harness can use it, with no special tool support needed.
 
 ## Computer use
 
-Vercel's `agent-browser` CLI for the browser (fast, harness-agnostic). Each bot
-gets its own Chromium on its own Xvfb display, viewable through noVNC.
+Later. Vercel's `agent-browser` CLI for the browser (fast, harness-agnostic),
+one browser profile per bot.
 
-## Deploy
+## Run
 
-- Ubuntu VPS (4 vCPU / 8–16 GB). SSH key only, firewall (22/80/443), fail2ban, auto updates.
-- Caddy for HTTPS (sslip.io domain if you have none) + password.
-- systemd unit for `nova-server`.
-- Auto-deploy: push to `main` → GitHub Action → SSH → pull, build, restart.
+`start.cmd` builds the UI and server, then starts the server and opens the browser.
+GitHub Actions (`.github/workflows/ci.yml`) builds and tests on Windows on every push.
 
 ## Build order
 
 1. UI prototype (roster, chat, right panel), runs locally.
 2. Rust server + Claude Code adapter, end to end.
-3. Deploy to VPS + HTTPS + password + auto-deploy.
+3. Run locally on Windows with one command + CI.
 4. Bot-to-bot, model selector, per-bot defaults.
 5. Memory + routines + webhooks.
 6. Computer use (agent-browser + screens + live view).

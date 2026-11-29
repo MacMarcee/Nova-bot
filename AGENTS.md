@@ -4,8 +4,8 @@
 - Be very concise. Short sentences, plain English.
 
 ## What this is
-nova-bot: an open-source, self-hosted alternative to Grok Bot. Always-on bots,
-each with its own screen on one shared Linux VPS, plus memory, routines and tools.
+nova-bot: an open-source, self-hosted alternative to Grok Bot. A team of bots
+with memory, routines and tools, running locally on the user's Windows PC. No VPS.
 
 ## Rules
 - Build as much as possible in **Rust** (fast, memory safe, small binaries). The web UI is TypeScript.
@@ -18,6 +18,7 @@ each with its own screen on one shared Linux VPS, plus memory, routines and tool
 ## Layout
 - `web/` UI (Vite + React + TS)
 - `server/` Rust backend (axum + tokio + SQLite)
-- `deploy/` VPS setup, systemd, Caddy, auto-deploy
+- `start.cmd` builds and runs everything on Windows
+- `.github/workflows/ci.yml` Windows build + tests on every push
 - `docs/` architecture + `docs/grok-bot/` notes on how Grok Bot works
 - `legacy/` the old Windows Nova app; port useful parts, don't extend it

@@ -1,0 +1,37 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build UI
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - name: Test server
+        working-directory: server
+        run: cargo test --locked
+      - name: Build server
+        working-directory: server
+        run: cargo build --release --locked
+      - name: Smoke test (server starts, serves API and UI)
+        run: |
+          $env:NOVA_DATA = "$PWD\data"; $env:NOVA_WEB = "$PWD\web\dist"
+          $p = Start-Process server\target\release\nova-server.exe -PassThru -NoNewWindow
+          Start-Sleep 3
+          $bots = Invoke-RestMethod http://127.0.0.1:8080/api/bots
+          if ($bots[0].id -ne "nova") { throw "unexpected bots: $bots" }
+          if (-not (Invoke-WebRequest http://127.0.0.1:8080/ -UseBasicParsing).Content.Contains('id="root"')) { throw "UI not served" }
+          Stop-Process $p
