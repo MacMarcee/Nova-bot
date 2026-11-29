@@ -1,0 +1,26 @@
+# Core
+pywebview
+requests
+numpy
+Pillow
+psutil
+# Web + knowledge
+ddgs
+trafilatura
+playwright
+yt-dlp
+# Voice
+faster-whisper
+piper-tts
+sounddevice
+# Documents
+python-docx
+openpyxl
+pypdf
+segno
+# Integrations
+discord.py
+# Windows-only (desktop control, secrets, audio)
+pywin32; sys_platform == "win32"
+uiautomation; sys_platform == "win32"
+pycaw; sys_platform == "win32"

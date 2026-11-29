@@ -1,0 +1,17 @@
+{
+  "name": "Nova",
+  "chat_model": "qwen3:14b",
+  "vision_model": "qwen3-vl:8b-instruct",
+  "embed_model": "qwen3-embedding:0.6b",
+  "num_ctx": 16384,
+  "temperature": 0.4,
+  "history_messages": 20,
+  "ollama_url": "http://127.0.0.1:11434",
+  "ollama_exe": "ollama",
+  "code_dir": "~/NovaCode",
+  "think_for_code": false,
+  "models_dir": "./data/models",
+  "whisper_model": "large-v3-turbo",
+  "voice_en": "en_US-ryan-high",
+  "voice_hu": "hu_HU-imre-medium"
+}

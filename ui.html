@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova</title>
+<style>
+  /* Nova: a star-gold core on an indigo night. Gold = you and your choices,
+     cyan = what Nova does on your PC. The core (orb) is the one loud thing. */
+  :root {
+    --night: #171425; --deep: #110e1c; --surface: #211c33; --raise: #2a2441; --line: #352e51;
+    --text: #ece8f6; --dim: #a29bbd; --faint: #6f6890;
+    --gold: #f2b84b; --gold-hi: #ffd88a; --gold-ink: #2b1c03;
+    --cyan: #63d3e8; --ok: #6fd6a0; --bad: #ff8080;
+    --display: "Bahnschrift SemiBold SemiCondensed", "Bahnschrift", "Segoe UI Variable Display", sans-serif;
+    --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--night); color: var(--text); font: 15px/1.6 var(--body); }
+  body { display: flex; flex-direction: column;
+    background: radial-gradient(1200px 500px at 50% -260px, #2a2147 0%, transparent 70%), var(--night); }
+  ::selection { background: rgba(242,184,75,.35); }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--raise); border-radius: 10px;
+    border: 3px solid var(--night); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* ---------- the core ---------- */
+  .orb { --size: 30px; width: var(--size); height: var(--size); border-radius: 50%; position: relative; flex: none;
+    background: radial-gradient(circle at 36% 32%, #fffbe9 0 7%, var(--gold-hi) 20%, var(--gold) 42%, #b06d1c 72%, #3f2350 100%);
+    box-shadow: 0 0 0 1px rgba(242,184,75,.3), 0 0 calc(var(--size) * .6) rgba(242,184,75,.28);
+    transition: box-shadow .4s, filter .4s; }
+  .orb::before, .orb::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; opacity: 0;
+    transition: opacity .3s; }
+  .orb::before { inset: calc(var(--size) * -.2);
+    background: conic-gradient(from 0deg, transparent 0 55%, rgba(99,211,232,.95) 85%, transparent 100%);
+    -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%, #000 70%, transparent 72%);
+            mask: radial-gradient(circle, transparent 60%, #000 62%, #000 70%, transparent 72%); }
+  .orb::after { inset: 0; border: 2px solid var(--gold); }
+  .orb.big { --size: 108px; }
+  /* two thin orbits around the big core */
+  .halo { width: 172px; height: 172px; margin: 0 auto 30px; border-radius: 50%; display: grid; place-items: center;
+    border: 1px solid rgba(242,184,75,.17); position: relative; }
+  .halo::before { content: ""; position: absolute; inset: -30px; border-radius: 50%; border: 1px dashed rgba(99,211,232,.17); }
+  body[data-state="thinking"] .orb::before { opacity: 1; animation: spin 1.1s linear infinite; }
+  body[data-state="writing"] .orb { animation: breathe 1.4s ease-in-out infinite; }
+  body[data-state="listening"] .orb { box-shadow: 0 0 0 2px rgba(255,128,128,.7), 0 0 calc(var(--size) * .9) rgba(255,128,128,.45);
+    animation: breathe .9s ease-in-out infinite; }
+  body[data-state="speaking"] .orb::after { animation: ripple 1.2s ease-out infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes breathe { 50% { filter: brightness(1.18); box-shadow: 0 0 0 1px rgba(242,184,75,.5), 0 0 calc(var(--size) * 1.1) rgba(242,184,75,.5); } }
+  @keyframes ripple { 0% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  header h1 { font: 600 21px/1 var(--display); margin: 0; letter-spacing: .3px; }
+  #status { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+  #status.ready { color: var(--text); } #status.err { color: var(--bad); }
+  .spacer { flex: 1; }
+  .senses { display: flex; gap: 12px; font-size: 12.5px; color: var(--faint); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .pill.ready { color: var(--dim); } .pill.ready::before { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+  .pill.err { color: var(--bad); } .pill.err::before { background: var(--bad); }
+
+  button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 12px; cursor: pointer; transition: background .15s, border-color .15s; }
+  button:hover { background: var(--surface); border-color: #463d69; }
+  button:disabled { opacity: .4; cursor: default; background: transparent; }
+  header button { border-color: transparent; color: var(--dim); font-size: 13.5px; padding: 6px 10px; }
+  header button:hover { color: var(--text); }
+
+  /* ---------- conversation ---------- */
+  #chat { flex: 1; overflow-y: auto; padding: 22px 0 10px; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 22px; }
+  .msg { margin: 0 0 18px; display: flex; }
+  .msg.user { justify-content: flex-end; }
+  .bubble { overflow-wrap: anywhere; }
+  .user .bubble { max-width: 76%; background: var(--gold); color: var(--gold-ink); padding: 9px 15px;
+    border-radius: 18px 18px 6px 18px; white-space: pre-wrap; font-weight: 500; }
+  .bot .bubble { max-width: 70ch; padding: 0; }
+  .bot .bubble:empty::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--gold); animation: breathe 1s ease-in-out infinite; }
+  .bubble p { margin: 0 0 10px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul, .bubble ol { margin: 4px 0 10px; padding-left: 22px; }
+  .bubble li { margin: 2px 0; } .bubble li::marker { color: var(--gold); }
+  .bubble h3 { font: 600 17px/1.3 var(--display); margin: 14px 0 6px; letter-spacing: .2px; }
+  .bubble b { color: #fff; }
+  .bubble code { font: 13px var(--mono); background: var(--raise); padding: 1px 6px; border-radius: 5px; }
+  .bubble pre { background: var(--deep); border: 1px solid var(--line); border-radius: 12px;
+    margin: 8px 0 12px; overflow: hidden; }
+  .bubble pre code { display: block; background: none; padding: 12px 14px; overflow-x: auto; line-height: 1.5; }
+  .codebar { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px 5px 14px;
+    border-bottom: 1px solid var(--line); font: 12px var(--display); color: var(--faint); letter-spacing: .4px; }
+  .codebar .fname { font: 12.5px var(--mono); color: var(--cyan); letter-spacing: 0; }
+  .copy { font-size: 12px; padding: 2px 9px; border-color: transparent; color: var(--dim); }
+  .bubble a { color: var(--gold-hi); text-underline-offset: 2px; }
+  .meta { font-size: 11.5px; color: var(--faint); margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+  .thinking { color: var(--dim); font-size: 13.5px; }
+
+  /* what Nova did: a thin cyan timeline (these steps happen in order) */
+  .tool { font-size: 13px; color: var(--dim); margin: 0 0 0 4px; padding: 3px 0 3px 16px;
+    border-left: 1px solid rgba(99,211,232,.3); position: relative; display: flex; gap: 6px; align-items: baseline; }
+  .tool::before { content: ""; position: absolute; left: -4px; top: 11px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); }
+  .tool:last-of-type { margin-bottom: 12px; }
+  .tool b { color: var(--text); font-weight: 600; }
+  .tool .arg { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+  .tool .r.ok { color: var(--ok); } .tool .r.bad { color: var(--bad); }
+  .msg + .tool { margin-top: -6px; }
+
+  .allow { background: rgba(242,184,75,.06); border: 1px solid rgba(242,184,75,.4); border-radius: 14px;
+    padding: 12px 15px; margin: 4px 0 18px; max-width: 86%; }
+  .allow > b { font: 600 16px var(--display); letter-spacing: .2px; color: var(--gold-hi); }
+  .allow pre { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); margin: 8px 0 12px; max-height: 240px;
+    overflow: auto; background: var(--deep); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+  .allow .yes { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 600; }
+  .allow .yes:hover { background: var(--gold-hi); }
+  .allow.done { opacity: .55; }
+  .allow .why { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .allow.cata { background: rgba(255,128,128,.07); border-color: rgba(255,128,128,.55); }
+  .allow.cata > b { color: var(--bad); }
+  .allow.cata .yes { background: var(--bad); border-color: var(--bad); color: #2a0808; }
+  .error { color: var(--bad); font-size: 13.5px; margin: 0 0 14px; }
+  .badge { font: 600 12px var(--display); letter-spacing: .3px; padding: 2px 9px; border-radius: 99px;
+    color: var(--gold-ink); background: var(--gold); border: 0; }
+  .badge:hover { background: var(--gold-hi); }
+  .badge.trusted { background: transparent; color: var(--gold-hi); border: 1px solid rgba(242,184,75,.5); }
+  /* routines */
+  .rtbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px 6px; }
+  .rtbar button { font-size: 13px; padding: 4px 12px 4px 10px; border-radius: 99px; color: var(--cyan);
+    border-color: rgba(99,211,232,.35); background: rgba(99,211,232,.05); display: inline-flex; gap: 6px; align-items: center; }
+  .rtbar button::before { content: ""; width: 0; height: 0; border-left: 7px solid currentColor;
+    border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .rtbar button:hover { background: rgba(99,211,232,.12); }
+  .rtlist li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; }
+  .rtlist .rname { font-weight: 600; } .rtlist .rname.off { color: var(--faint); text-decoration: line-through; }
+  .rtlist .rwhen { grid-column: 1; font-size: 12.5px; color: var(--cyan); }
+  .rtlist .rlast { grid-column: 1 / -1; font-size: 12.5px; color: var(--dim); white-space: pre-wrap; }
+  .rtlist .ract { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+  .rtlist .ract button { font-size: 12.5px; padding: 3px 10px; }
+  .rtnew { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .rtnew b { font: 600 16px var(--display); }
+  .row[hidden] { display: none; }
+  dialog select { min-width: 0; max-width: 100%; }
+  dialog input:not([type]), dialog input[type=password], dialog textarea { flex: 1; font: inherit; color: var(--text); background: var(--deep);
+    border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; resize: vertical; }
+  .row.top { align-items: flex-start; } .row.top label { padding-top: 6px; }
+  #rtDlg .row label { width: 84px; }
+  .note.err { color: var(--bad); } .note.good { color: var(--cyan); }
+  button.primary { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 600; }
+  button.primary:hover { background: var(--gold-hi); }
+  .banner { margin: 0 0 10px; font-size: 13px; color: var(--cyan); display: flex; align-items: center; gap: 8px; }
+  .banner::before { content: ""; width: 0; height: 0; border-left: 8px solid var(--cyan);
+    border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+  .banner span { color: var(--faint); }
+  .learned { font-size: 13.5px; margin: 0 0 14px; padding: 8px 12px; border-radius: 12px; max-width: 70ch;
+    background: rgba(242,184,75,.07); border: 1px solid rgba(242,184,75,.35); }
+  .learned b { color: var(--gold-hi); margin-right: 6px; font-family: var(--display); letter-spacing: .2px; }
+  .learned span { color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
+  .notice { font-size: 13px; color: var(--dim); border-left: 2px solid var(--gold); padding: 2px 0 2px 10px; margin: 0 0 16px; }
+  .suglist li { display: flex; gap: 10px; align-items: flex-start; }
+  .suglist li > div:first-child { flex: 1; min-width: 0; }
+  .suglist pre { white-space: pre-wrap; font: 12px/1.45 var(--mono); background: var(--deep); padding: 8px;
+    border-radius: 8px; margin: 4px 0 0; max-height: 160px; overflow: auto; }
+  .suglist .when { color: var(--faint); font-size: 12px; }
+  .sugact { display: flex; flex-direction: column; gap: 6px; }
+  .acct { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+  .acct-head { display: flex; align-items: center; gap: 10px; }
+  .acct-head > span:first-child { font-weight: 600; min-width: 120px; }
+  .acct-state { flex: 1; font-size: 13px; color: var(--faint); }
+  .acct-state.on { color: var(--cyan); }
+  .acct-head button { font-size: 12.5px; padding: 3px 10px; }
+  .acct-form { margin-top: 6px; } .acct-form[hidden] { display: none; }
+  #setDlg .acct .row label { width: 84px; }
+  .modes { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .modes label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border: 1px solid var(--line);
+    border-radius: 12px; cursor: pointer; font-size: 13px; color: var(--dim); }
+  .modes label:has(input:checked) { border-color: rgba(242,184,75,.6); background: rgba(242,184,75,.06); }
+  .modes b { display: block; color: var(--text); font-size: 14px; margin-bottom: 1px; }
+  .modes input { margin-top: 4px; }
+
+  .files { margin: -8px 0 18px; display: flex; flex-direction: column; gap: 6px; max-width: 70ch; }
+  .file { display: flex; gap: 8px; align-items: center; background: rgba(99,211,232,.06);
+    border: 1px solid rgba(99,211,232,.32); border-radius: 12px; padding: 7px 8px 7px 12px; font-size: 13.5px; }
+  .file > span { flex: 1; min-width: 0; } .file .dim { color: var(--dim); }
+  .file b { font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--cyan); }
+  .file button { padding: 3px 11px; font-size: 13px; }
+  .sources { font-size: 12.5px; color: var(--faint); margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px;
+    align-items: center; }
+  .sources a { padding: 1px 9px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none;
+    color: var(--dim); background: var(--surface); }
+  .sources a:hover { color: var(--gold-hi); border-color: rgba(242,184,75,.5); }
+  .thumb { font-size: 12px; padding: 0 6px; border: 0; color: var(--faint); }
+
+  /* ---------- empty state ---------- */
+  .welcome { text-align: center; margin: 4vh auto 0; max-width: 560px; }
+  .welcome { padding-top: 30px; }
+  .welcome h2 { font: 600 34px/1.1 var(--display); margin: 0 0 8px; letter-spacing: .3px; }
+  .welcome p { color: var(--dim); margin: 0 0 26px; }
+  .suggest { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left; }
+  .suggest button { padding: 10px 14px; border-radius: 12px; background: var(--surface); color: var(--text);
+    font-size: 14px; line-height: 1.35; text-align: left; }
+  .suggest button span { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+  .suggest button:hover { border-color: rgba(242,184,75,.55); }
+
+  /* ---------- composer ---------- */
+  footer { padding: 8px 0 14px; }
+  .bar { display: flex; gap: 6px; align-items: flex-end; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 24px; padding: 6px; transition: border-color .15s, box-shadow .15s; }
+  .bar:focus-within { border-color: rgba(242,184,75,.6); box-shadow: 0 0 0 4px rgba(242,184,75,.1); }
+  textarea { flex: 1; resize: none; font: inherit; color: var(--text); background: transparent; border: 0;
+    padding: 8px 6px; max-height: 180px; outline: none; }
+  textarea:focus-visible { outline: none; } /* the whole bar shows focus */
+  textarea::placeholder { color: var(--faint); }
+  .round { width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none;
+    border-color: transparent; }
+  .round svg { width: 18px; height: 18px; }
+  #mic { color: var(--dim); } #mic:hover:not(:disabled) { color: var(--text); }
+  #mic.rec { background: var(--bad); color: #2a0808; }
+  #send { background: var(--gold); color: var(--gold-ink); }
+  #send:hover { background: var(--gold-hi); }
+  #stop { display: none; background: var(--raise); color: var(--text); }
+  .busy #stop { display: grid; } .busy #send { display: none; }
+  .hint { font-size: 12px; color: var(--faint); margin: 7px 0 0 16px; }
+  kbd { font: 11.5px var(--mono); color: var(--dim); }
+
+  /* ---------- dialogs ---------- */
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 18px;
+    width: min(580px, 92vw); padding: 20px 22px; max-height: 88vh; }
+  dialog::backdrop { background: rgba(10,8,18,.6); backdrop-filter: blur(3px); }
+  dialog > b, dialog section > b { display: block; font: 600 18px var(--display); letter-spacing: .3px; margin-bottom: 4px; }
+  dialog li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0;
+    border-bottom: 1px solid var(--line); }
+  dialog ul { list-style: none; padding: 0; margin: 10px 0; max-height: 46vh; overflow: auto; }
+  dialog ul:focus-visible { outline: none; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .row label { width: 64px; color: var(--dim); font-size: 13px; }
+  select { flex: 1; font: inherit; color: var(--text); background: var(--deep); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 9px; }
+  input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--gold); }
+  input[type=range] { flex: 1; }
+  .note { font-size: 13px; color: var(--dim); margin: 6px 0; white-space: pre-wrap; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+  #selfList li { font-size: 13px; justify-content: flex-start; }
+  .msg.user.spoken .bubble::before { content: "\201C"; opacity: .55; margin-right: 2px; }
+  .msg.user.spoken .bubble::after { content: "\201D"; opacity: .55; margin-left: 2px; }
+  #selfList .when { color: var(--faint); white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+
+  /* ---------- settings: sidebar + panes ---------- */
+  #setDlg { width: min(900px, 94vw); height: min(640px, 88vh); padding: 0; overflow: hidden; }
+  #setDlg[open] { display: grid; grid-template-columns: 210px 1fr; }
+  .snav { display: flex; flex-direction: column; gap: 2px; padding: 18px 12px; background: var(--deep);
+    border-right: 1px solid var(--line); overflow-y: auto; }
+  .snav-title { font: 600 20px var(--display); letter-spacing: .3px; padding: 2px 10px 14px; }
+  .snav button { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: transparent;
+    color: var(--dim); padding: 9px 10px; border-radius: 10px; font-size: 14px; }
+  .snav button i { font-style: normal; width: 18px; text-align: center; color: var(--faint); }
+  .snav button:hover { background: var(--surface); color: var(--text); }
+  .snav button.on { background: rgba(242,184,75,.1); color: var(--gold-hi); }
+  .snav button.on i { color: var(--gold); }
+  .snav .snav-close { margin-top: 8px; border: 1px solid var(--line); justify-content: center; }
+  .spane { overflow-y: auto; padding: 24px 28px 28px; min-width: 0; }
+  .spane:focus { outline: none; }
+  .pane { display: none; } .pane.on { display: block; animation: paneIn .18s ease-out; }
+  @keyframes paneIn { from { opacity: 0; transform: translateY(4px); } }
+  .pane h3 { font: 600 24px/1.2 var(--display); margin: 0 0 4px; letter-spacing: .3px; }
+  .pane .sub { color: var(--dim); font-size: 13.5px; margin: 0 0 20px; max-width: 62ch; }
+  .card { background: var(--deep); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin: 0 0 14px; }
+  .card h4 { font: 600 15px var(--display); letter-spacing: .3px; margin: 0 0 8px; }
+  .card .row:last-child, .card .note:last-child { margin-bottom: 0; }
+  .val { min-width: 48px; text-align: right; color: var(--dim); font: 12.5px var(--mono); }
+  .opt { display: flex; gap: 16px; align-items: center; justify-content: space-between; cursor: pointer; margin: 4px 0 10px; }
+  .opt span { color: var(--dim); font-size: 13px; } .opt b { display: block; color: var(--text); font-size: 14px; margin-bottom: 1px; }
+  input.sw { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 23px; border-radius: 99px;
+    background: var(--raise); border: 1px solid var(--line); position: relative; cursor: pointer; transition: background .15s; }
+  input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%;
+    background: var(--dim); transition: transform .15s, background .15s; }
+  input.sw:checked { background: rgba(242,184,75,.3); border-color: rgba(242,184,75,.6); }
+  input.sw:checked::after { transform: translateX(17px); background: var(--gold); }
+  .qrcard { display: flex; gap: 18px; align-items: center; }
+  #qrBox { width: 168px; height: 168px; flex: none; background: #fff; border-radius: 12px; padding: 10px; }
+  #qrBox svg { width: 100%; height: 100%; display: block; }
+  #setDlg .acct { background: var(--deep); border-radius: 14px; padding: 12px 16px; margin: 0 0 14px; }
+  #setDlg .modes label { background: var(--deep); padding: 13px 16px; border-radius: 14px; }
+  #setDlg .modes label:has(input:checked) { background: rgba(242,184,75,.08); }
+  @media (max-width: 640px) {
+    #setDlg[open] { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .snav { flex-direction: row; overflow-x: auto; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .snav-title, .snav .spacer, .snav button i { display: none; } .snav button { white-space: nowrap; }
+    .snav .snav-close { margin: 0; } .spane { padding: 18px 16px 24px; } .qrcard { flex-direction: column; align-items: stretch; }
+  }
+
+  @media (max-width: 640px) {
+    .senses { display: none; } .suggest { grid-template-columns: 1fr; } .welcome h2 { font-size: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="orb" aria-hidden="true"></div>
+    <h1 id="title">Nova</h1>
+    <span id="status">Waking up</span>
+    <button id="modeBadge" class="badge" hidden title="Nova acts without asking. Click to change."></button>
+  </div>
+  <span class="spacer"></span>
+  <div class="senses" aria-label="What Nova can use right now">
+    <span id="fvoice" class="pill" title="Talking and listening">Voice</span>
+    <span id="fvision" class="pill" title="Looking at your screen">Vision</span>
+    <span id="fweb" class="pill" title="Internet and knowledge">Web</span>
+  </div>
+  <button id="rtBtn" title="Saved tasks Nova runs with one click or on a schedule">Routines</button>
+  <button id="memBtn" title="What Nova remembers about you">Memory</button>
+  <button id="setBtn" title="Voice, knowledge, coding and self-improvement">Settings</button>
+  <button id="newBtn" title="Start a new conversation">New chat</button>
+</header>
+<div id="chat"><div class="wrap" id="log">
+  <div class="welcome" id="welcome">
+    <div class="halo" aria-hidden="true"><div class="orb big"></div></div>
+    <h2 id="hello">Hi, I'm Nova.</h2>
+    <p>Ask me something, have me do things on your PC, or say it out loud with Ctrl+Space.</p>
+    <div class="suggest">
+      <button data-ask="Explain VLANs simply, with an example from a school network">Explain VLANs simply<span>CCNA study</span></button>
+      <button data-ask="Split 192.168.10.0/24 into 4 subnets">Split 192.168.10.0/24 into 4 subnets<span>Subnetting</span></button>
+      <button data-ask="Write a Python number guessing game and test it">Write a number guessing game<span>Code in Python</span></button>
+      <button data-ask="What's new in the latest Windows 11 update?">What's new in Windows 11?<span>From the web</span></button>
+    </div>
+  </div>
+</div></div>
+<footer><div class="wrap">
+  <div class="rtbar" id="rtbar" hidden></div>
+  <div class="bar" id="bar">
+    <button id="mic" class="round" title="Talk (Ctrl+Space)" aria-label="Talk" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <textarea id="input" rows="1" placeholder="Message Nova"></textarea>
+    <button id="send" class="round" title="Send (Enter)" aria-label="Send">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+    </button>
+    <button id="stop" class="round" title="Stop (Esc)" aria-label="Stop">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+  </div>
+  <div class="hint" id="hint">Enter sends, Shift+Enter adds a line, Ctrl+Space talks</div>
+</div></footer>
+
+<dialog id="rtDlg">
+  <b>Routines</b>
+  <div class="note">Tasks Nova does again and again: with one click on their button, or by itself on a schedule. You can also just ask, like "every Monday at 8, check the weather and tell me".</div>
+  <ul id="rtList" class="rtlist"></ul>
+  <section class="rtnew">
+    <b>New routine</b>
+    <div class="row"><label for="rtName">Name</label><input id="rtName" maxlength="60" placeholder="Monday plan"></div>
+    <div class="row top"><label for="rtTask">What to do</label><textarea id="rtTask" rows="3" placeholder="Look up this week's weather in Budapest and list what I have to study for CCNA."></textarea></div>
+    <div class="row"><label for="rtWhen">When</label><input id="rtWhen" placeholder="every Monday 8:00, every day 7:30, every 30 minutes, at startup, or manual"></div>
+    <div class="row"><label></label><span id="rtWhenOk" class="note" style="margin:0">Runs only when you click its button</span></div>
+    <div class="row"><label></label><span id="rtErr" class="note err" style="margin:0"></span></div>
+  </section>
+  <div class="row" style="margin-top:4px"><label style="width:auto; flex:1"><input type="checkbox" id="startup">
+    Start Nova with Windows (minimized), so scheduled routines run on time</label></div>
+  <div style="display:flex; gap:8px; justify-content:flex-end">
+    <button id="rtCreate" class="primary">Save routine</button>
+    <button onclick="rtDlg.close()">Close</button>
+  </div>
+</dialog>
+
+<dialog id="memDlg">
+  <b>What Nova remembers about you</b>
+  <ul id="memList"></ul>
+  <div style="text-align:right"><button onclick="memDlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="setDlg">
+  <nav class="snav" id="snav" aria-label="Settings sections">
+    <div class="snav-title">Settings</div>
+    <button data-tab="general" class="on"><i>◐</i>Voice &amp; coding</button>
+    <button data-tab="safety"><i>◈</i>Permissions</button>
+    <button data-tab="accounts"><i>◉</i>Accounts</button>
+    <button data-tab="phone"><i>▣</i>Use on phone</button>
+    <button data-tab="brain"><i>◆</i>Brain &amp; memory</button>
+    <button data-tab="self"><i>✦</i>Self-improvement</button>
+    <div class="spacer"></div>
+    <button onclick="setDlg.close()" class="snav-close">Close</button>
+  </nav>
+  <div class="spane" tabindex="-1" autofocus>
+
+  <section class="pane on" data-pane="general">
+    <h3>Voice &amp; coding</h3>
+    <p class="sub">How Nova sounds and how it writes code.</p>
+    <div class="card">
+      <h4>Voice</h4>
+      <div class="row"><label>English</label><select id="vEn"></select><button data-test="en" title="Play a sample">Play</button></div>
+      <div class="row"><label>Magyar</label><select id="vHu"></select><button data-test="hu" title="Play a sample">Play</button></div>
+      <div class="row"><label>Speed</label><input id="vSpeed" type="range" min="0.7" max="1.5" step="0.05"><span id="vSpeedV" class="val"></span></div>
+      <div class="note">Play gives a sample of the selected voice. Picking a voice saves it.</div>
+    </div>
+    <div class="card">
+      <h4>Coding</h4>
+      <label class="opt"><span><b>Think before writing code</b>Smarter for big projects, but 5-25 s slower.</span>
+        <input type="checkbox" class="sw" id="thinkCode"></label>
+      <div class="row" style="margin-bottom:0"><span id="codeDir" class="note" style="flex:1; margin:0"></span>
+        <button onclick="api.show_file('')">Open code folder</button></div>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="safety">
+    <h3>Permissions</h3>
+    <p class="sub">How much Nova asks before it acts on your PC.</p>
+    <div class="modes" id="modes">
+      <label><input type="radio" name="mode" value="careful"><span><b>Careful</b>
+        Asks before clicking, typing, running commands or changing settings.</span></label>
+      <label><input type="radio" name="mode" value="trusted"><span><b>Trusted</b>
+        Does everyday things by itself. Asks before deleting, registry edits, installs, admin commands and shutdowns.</span></label>
+      <label><input type="radio" name="mode" value="full"><span><b>Full control</b>
+        Never asks. Only actions that could destroy Windows or a whole drive still need your OK.</span></label>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="accounts">
+    <h3>Accounts</h3>
+    <p class="sub">Passwords are only used to log in and are never saved. Login tokens are encrypted with your Windows account.</p>
+    <div class="acct" id="acKreta">
+      <div class="acct-head"><span>KRÉTA</span><span class="acct-state" id="krState">Not connected</span>
+        <button id="krOut" hidden>Disconnect</button></div>
+      <div class="acct-form" id="krForm">
+        <div class="row"><label for="krSchool">School</label><input id="krSchool" placeholder="Type your school's name, e.g. Neumann János"></div>
+        <div class="row"><label></label><select id="krPick" hidden></select></div>
+        <div class="row"><label for="krUser">Username</label><input id="krUser" placeholder="Your KRÉTA username (oktatási azonosító)" autocomplete="off"></div>
+        <div class="row"><label for="krPass">Password</label><input id="krPass" type="password" autocomplete="off"></div>
+        <div class="row"><label></label><button id="krGo" class="primary">Connect KRÉTA</button>
+          <button id="krBrowser" title="If KRÉTA asks for a captcha">Log in with the browser instead</button></div>
+        <div class="row" id="krPasteRow" hidden><label></label><input id="krPaste" placeholder="After logging in, paste the full address of the page you land on (https://mobil.e-kreta.hu/...)"><button id="krFinish">Finish</button></div>
+      </div>
+      <div class="note err" id="krErr"></div>
+    </div>
+    <div class="acct" id="acMoodle">
+      <div class="acct-head"><span>Moodle</span><span class="acct-state" id="moState">Not connected</span>
+        <button id="moOut" hidden>Disconnect</button></div>
+      <div class="acct-form" id="moForm">
+        <div class="row"><label for="moUser">Username</label><input id="moUser" placeholder="moodle.njszki.hu username" autocomplete="off"></div>
+        <div class="row"><label for="moPass">Password</label><input id="moPass" type="password" autocomplete="off"></div>
+        <div class="row"><label></label><button id="moGo" class="primary">Connect Moodle</button></div>
+      </div>
+      <div class="note err" id="moErr"></div>
+    </div>
+    <div class="acct" id="acPhone">
+      <div class="acct-head"><span>Discord alerts</span><span class="acct-state" id="phState">Not connected</span>
+        <button id="phTest" hidden>Send a test</button><button id="phOut" hidden>Disconnect</button></div>
+      <div class="acct-form" id="phForm">
+        <div class="note">In your own Discord server: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Discord on your phone then shows Nova's messages.</div>
+        <div class="row"><label for="phUrl">Webhook</label><input id="phUrl" placeholder="https://discord.com/api/webhooks/..." autocomplete="off"></div>
+        <div class="row"><label></label><button id="phGo" class="primary">Connect Discord</button></div>
+      </div>
+      <div class="note err" id="phErr"></div>
+    </div>
+    <div class="acct" id="acMail">
+      <div class="acct-head"><span>Email</span><span class="acct-state" id="mailState">Not connected</span>
+        <button id="mailOut" hidden>Disconnect</button></div>
+      <div class="acct-form" id="mailForm">
+        <div class="note">Nova reads your inbox (read-only, nothing is marked read or deleted) and sends mail only after you confirm each message. Use an <b>app password</b>, not your normal password: Gmail > Google Account > Security > 2-Step Verification > App passwords. Switch IMAP on in your mail settings.</div>
+        <div class="row"><label for="mailProv">Provider</label><select id="mailProv"><option value="gmail">Gmail</option><option value="outlook">Outlook / Hotmail</option><option value="icloud">iCloud</option><option value="yahoo">Yahoo</option><option value="custom">Other (IMAP/SMTP)</option></select></div>
+        <div class="row"><label for="mailAddr">Address</label><input id="mailAddr" placeholder="you@gmail.com" autocomplete="off"></div>
+        <div class="row"><label for="mailPass">App password</label><input id="mailPass" type="password" autocomplete="off"></div>
+        <div class="row" id="mailCustom" hidden><label>Servers</label><input id="mailImap" placeholder="IMAP server, e.g. imap.example.com"><input id="mailSmtp" placeholder="SMTP server" style="margin-left:6px"></div>
+        <div class="row"><label></label><button id="mailGo" class="primary">Connect email</button></div>
+      </div>
+      <div class="note err" id="mailErr"></div>
+    </div>
+    <div class="acct" id="acDchat">
+      <div class="acct-head"><span>Chat with Nova on Discord</span><span class="acct-state" id="dcState">Not connected</span>
+        <button id="dcOut" hidden>Disconnect</button></div>
+      <div class="acct-form" id="dcForm">
+        <div class="note">Message Nova from anywhere in a private Discord chat. Make a bot at discord.com/developers (New Application > Bot > Reset Token; switch on <b>Message Content Intent</b>), invite it to a server you share with it, then paste the token and your own Discord user ID (Discord settings > Advanced > Developer Mode, then right-click yourself > Copy User ID). Nova only answers DMs from that one ID, and asks YES/NO in the chat before changing anything.</div>
+        <div class="row"><label for="dcToken">Bot token</label><input id="dcToken" type="password" autocomplete="off"></div>
+        <div class="row"><label for="dcUser">Your user ID</label><input id="dcUser" placeholder="e.g. 123456789012345678" autocomplete="off"></div>
+        <div class="row"><label></label><button id="dcGo" class="primary">Connect chat</button></div>
+      </div>
+      <div class="note err" id="dcErr"></div>
+    </div>
+    <div class="card">
+      <h4>Instagram</h4>
+      <div class="note">Lets Nova read your Saved reels and find reels about AI by itself, in a hidden browser window. You log in yourself: Nova never sees your password. It only reads (no likes, follows, comments or messages) and goes slowly. Automated browsing is against Instagram's rules, so there is a small risk to the account.</div>
+      <div class="row" style="align-items:center; margin-bottom:0"><span class="note" id="igInfo" style="flex:1">Not connected.</span>
+        <button id="igBtn">Connect Instagram</button></div>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="phone">
+    <h3>Use Nova on your phone</h3>
+    <p class="sub">Over Tailscale only. Scan the code with your phone camera (Tailscale must be on). Anyone with the link controls your PC, so keep it private.</p>
+    <div class="card qrcard">
+      <div id="qrBox"></div>
+      <div style="flex:1; min-width:0"><div class="note" id="phoneInfo" style="word-break:break-all">Starting…</div>
+        <button id="phoneReset" style="margin-top:8px">Make a new link (logs the phone out)</button></div>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="brain">
+    <h3>Brain &amp; memory</h3>
+    <p class="sub">Graphics memory, and what Nova has learned from the internet.</p>
+    <div class="card">
+      <h4>Graphics memory</h4>
+      <label class="opt"><span><b>Keep the vision model loaded</b>Instant screen and reel looking, but uses 6.7 GB more GPU memory. Otherwise the "eyes" load only when needed and free after 10 idle minutes (first look then takes about a minute).</span>
+        <input type="checkbox" class="sw" id="keepVision"></label>
+      <div class="row" style="align-items:center; margin-bottom:0"><span class="note" id="gpuMsg" style="flex:1">Gaming? Free all of Nova's GPU memory now. It loads again on your next message (about a minute).</span>
+        <button id="gpuFreeBtn">Free GPU now</button></div>
+    </div>
+    <div class="card">
+      <h4>Claude helper</h4>
+      <label class="opt"><span><b>Let Nova ask Claude for hard jobs</b>Difficult code or reasoning goes to Claude through OmniRoute (localhost:20128); everything else stays on this PC. Each question counts against your Claude limit, and Nova asks first in Careful mode.</span>
+        <input type="checkbox" class="sw" id="claudeOn"></label>
+      <div class="row"><label for="claudeModel" style="width:74px">Model</label><input id="claudeModel" placeholder="ac/claude-sonnet-5-5" autocomplete="off"></div>
+      <div class="row"><label for="claudeKey" style="width:74px">OmniRoute key</label><input id="claudeKey" type="password" placeholder="Saved encrypted. Leave empty to keep the current key." autocomplete="off"></div>
+      <div class="row" style="margin-bottom:0"><span class="note" id="claudeInfo" style="flex:1;margin:0"></span>
+        <button id="claudeSave" class="primary">Save</button><button id="claudeTest">Test</button><button id="claudeForget">Forget key</button></div>
+    </div>
+    <div class="card">
+      <h4>Knowledge from the internet</h4>
+      <div id="kbInfo" class="note"></div>
+      <div style="display:flex; justify-content:flex-end"><button id="kbClear">Forget everything learned</button></div>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="self">
+    <h3>Self-improvement</h3>
+    <p class="sub">Nova can add rules for itself, write new tools and fix its own code, always with your Allow. Every change is tested and saved, so you can undo it.</p>
+    <div class="card">
+      <label class="opt"><span><b>Ask me before Nova keeps a lesson from a video or web page</b>New rules from outside content wait here for one tap (Apply). Rules you teach it yourself still go straight in.</span>
+        <input type="checkbox" class="sw" id="ruleReview"></label>
+      <label class="opt"><span><b>Let Nova write what it learns into itself</b>Rules only, without asking. Rules about safety, permissions, secrets, links or commands are always blocked. New tools and code changes still ask.</span>
+        <input type="checkbox" class="sw" id="learnAuto"></label>
+    </div>
+    <div id="sugBox" class="card" hidden>
+      <h4 style="color:var(--gold-hi)">Waiting for your OK</h4>
+      <div class="note">Ideas Nova had while you were away:</div>
+      <ul id="sugList" class="suglist"></ul>
+    </div>
+    <div class="card">
+      <h4>Learn from your saved reels</h4>
+      <div class="row" style="align-items:center; margin-bottom:0"><span class="note" id="savedInfo" style="flex:1">Download your data from Instagram (Settings &gt; Accounts Center &gt; Your information and permissions &gt; Download your information &gt; Saved, format JSON), then pick the .zip here. Nova learns only from the AI ones.</span>
+        <button id="savedBtn">Learn from my saved reels…</button></div>
+    </div>
+    <div class="card">
+      <h4>What Nova changed</h4>
+      <div id="selfInfo" class="note"></div>
+      <ul id="selfList"></ul>
+      <div style="display:flex; gap:8px; justify-content:flex-end">
+        <button id="undoBtn">Undo last change</button>
+        <button id="restartBtn">Restart Nova</button>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const log = $("log"), chat = $("chat"), input = $("input");
+let api = null, cur = null, busy = false, recording = false, t0 = 0, tFirst = 0, lastQuestion = "";
+let pendingSources = [];
+
+// ---------- markdown (escaped first, so model output can't inject HTML) ----------
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function inline(s) {
+  return s.replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+    .replace(/(^|[\s(\[])(https?:\/\/[^\s<)\]]+[^\s<)\].,;:!?])/g, '$1<a href="$2" target="_blank">$2</a>');
+}
+function md(src) {
+  const parts = src.split(/```/);
+  let html = "";
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      const lang = (part.match(/^([\w+#-]*)\n/) || [, ""])[1];
+      let body = part.replace(/^[\w+#-]*\n/, "");
+      // "# file: prime.py" becomes the code header instead of a line of code
+      const fm = body.match(/^[ \t]*(?:#|\/\/|--|;|<!--|\/\*|REM|::)[ \t]*file:[ \t]*([^\n]+?)[ \t]*(?:-->|\*\/)?[ \t]*\n/i);
+      if (fm) body = body.slice(fm[0].length);
+      const head = fm ? `<span class="fname">${esc(fm[1])}</span>` : `<span>${esc(lang || "code")}</span>`;
+      html += `<pre><div class="codebar">${head}<button class="copy">Copy</button></div>` +
+        `<code>${esc(body.replace(/\n$/, ""))}</code></pre>`;
+      return;
+    }
+    let list = null;
+    for (const raw of esc(part).split("\n")) {
+      const line = raw.trimEnd();
+      const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+      const tag = ul ? "ul" : ol ? "ol" : null;
+      if (list && list !== tag) { html += `</${list}>`; list = null; }
+      if (tag) { if (!list) { html += `<${tag}>`; list = tag; } html += `<li>${inline((ul || ol)[1])}</li>`; continue; }
+      const h = line.match(/^#{1,6}\s+(.*)/);
+      if (h) html += `<h3>${inline(h[1])}</h3>`;
+      else if (line.trim()) html += `<p>${inline(line)}</p>`;
+    }
+    if (list) html += `</${list}>`;
+  });
+  return html;
+}
+
+// ---------- chat rendering ----------
+const atBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+const scroll = (force) => { if (force || atBottom()) chat.scrollTop = chat.scrollHeight; };
+function add(el) { $("welcome")?.remove(); const stick = atBottom(); log.appendChild(el); scroll(stick); return el; }
+function div(cls, html) { const d = document.createElement("div"); d.className = cls; if (html != null) d.innerHTML = html; return d; }
+
+function addUser(text) {
+  const m = div("msg user"); const b = div("bubble"); b.textContent = text; m.appendChild(b); add(m); scroll(true);
+}
+function newBot() {
+  const m = div("msg bot"); const b = div("bubble"); m.appendChild(b); add(m);
+  cur = { el: b, msg: m, text: "" };
+}
+function render() { if (cur) { const stick = atBottom(); cur.el.innerHTML = md(cur.text); scroll(stick); } }
+
+document.addEventListener("click", e => {  // links open in the normal browser, not inside Nova
+  const a = e.target.closest("a[href]");
+  if (a && /^https?:/.test(a.getAttribute("href"))) { e.preventDefault(); api && api.open_url(a.getAttribute("href")); }
+});
+log.addEventListener("click", e => {
+  if (e.target.classList.contains("copy")) {
+    copyText(e.target.closest("pre").querySelector("code").textContent);
+    e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200);
+  }
+  if (e.target.classList.contains("copyall")) {  // the whole answer
+    const bubble = e.target.closest(".bubble");
+    const clone = bubble.cloneNode(true);
+    clone.querySelectorAll(".meta, .sources, .codebar").forEach(x => x.remove());
+    copyText(clone.innerText.trim());
+    e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy answer", 1200);
+  }
+});
+function copyText(t) {  // also works on the phone page (plain http has no clipboard API)
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).catch(() => {}); return; }
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0";
+  document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} ta.remove();
+}
+
+// The core shows what Nova is doing: idle, thinking, writing, listening, speaking.
+let speaking = false;
+function orb(state) { document.body.dataset.state = state; }
+function settle() { orb(recording ? "listening" : speaking ? "speaking" : busy ? "thinking" : "idle"); }
+function setBusy(b) { busy = b; $("bar").classList.toggle("busy", b); settle(); }
+
+const TOOL_LABEL = {
+  research: "Searching the web", learn_topic: "Learning about", web_search: "Searching", read_webpage: "Reading",
+  search_knowledge: "Checking what I learned", open: "Opening", find_files: "Looking for files",
+  read_file: "Reading", write_file: "Saving", run_powershell: "Running a command", run_code: "Running",
+  list_code: "Listing code files", read_code: "Reading", look_at_screen: "Looking at your screen",
+  system_info: "Checking your PC", calculate: "Calculating", subnet: "Subnetting", get_time: "Checking the time",
+  remember: "Remembering", forget: "Forgetting", add_rule: "Adding a rule for myself", remove_rule: "Removing a rule",
+  create_tool: "Building a new tool", delete_tool: "Deleting a tool", edit_own_code: "Editing my own code",
+  show_self: "Looking at myself", read_own_code: "Reading my code", recent_problems: "Checking my mistakes",
+  undo_self_change: "Undoing my last change", restart_self: "Restarting",
+  list_windows: "Checking open windows", focus_window: "Switching to", window_action: "Arranging",
+  close_window: "Closing", ui_elements: "Reading the window", click: "Clicking", type_text: "Typing",
+  press_keys: "Pressing", scroll: "Scrolling", pc_setting: "Changing a setting",
+  create_routine: "Saving a routine", list_routines: "Checking routines", run_routine: "Starting a routine",
+  change_routine: "Changing a routine", delete_routine: "Deleting a routine",
+  kreta_timetable: "Reading your timetable", kreta_homework: "Checking homework", kreta_tests: "Checking tests",
+  kreta_grades: "Checking grades", moodle_courses: "Checking Moodle courses", moodle_course_contents: "Opening the course",
+  moodle_assignments: "Checking assignments", moodle_deadlines: "Checking Moodle deadlines", moodle_grades: "Checking Moodle grades",
+  moodle_read_file: "Reading the Moodle file", send_to_phone: "Sending to your phone",
+  watch_video: "Watching the video", find_videos: "Looking for videos",
+};
+
+// ---------- events from Python ----------
+window.onNova = ev => {
+  switch (ev.type) {
+    case "status": {
+      const s = $("status"); s.textContent = ev.text;
+      s.className = ev.ready ? "ready" : ev.text.startsWith("Error") ? "err" : "";
+      break;
+    }
+    case "feature": {
+      const el = $({ voice: "fvoice", vision: "fvision", web: "fweb" }[ev.name] || "fvision");
+      if (!el) break;
+      el.className = "pill" + (ev.ok ? " ready" : " err");
+      if (!ev.ok) el.title = "Not available: " + (ev.error || "unknown problem");
+      if (ev.name === "voice" && ev.ok) $("mic").disabled = false;
+      break;
+    }
+    case "voice":
+      speaking = !!ev.speaking; settle(); break;
+    case "routines":
+      showRoutines(ev.items); break;
+    case "note":
+      add(div("notice", esc(ev.text))); break;
+    case "learned": {
+      const n = div("learned", `<b>Nova learned</b> ${esc(ev.rule)}${ev.source ? ` <span>from ${esc(ev.source)}</span>` : ""}`);
+      if (cur && cur.msg && !cur.text.trim()) log.insertBefore(n, cur.msg); else add(n);
+      scroll(); break;
+    }
+    case "routine_start": {
+      const who = ev.by === "schedule" ? "on schedule" : ev.by === "you" ? "you clicked it" : ev.by;
+      add(div("banner", `Routine: ${esc(ev.name)} <span>(${esc(who)})</span>`));
+      lastQuestion = "Routine: " + ev.name;
+      setBusy(true); t0 = performance.now(); tFirst = 0; pendingSources = []; newBot();
+      break;
+    }
+    case "thinking":
+      if (cur && !cur.text) cur.el.innerHTML = '<span class="thinking">Thinking it through first…</span>';
+      break;
+    case "token":
+      if (!cur) newBot();
+      if (!tFirst) tFirst = performance.now();
+      if (document.body.dataset.state === "thinking") orb("writing");
+      cur.text += ev.text; render(); break;
+    case "reset":
+      if (cur) { cur.text = ""; render(); } break;
+    case "segment":  // tools ran: keep what was written, continue in a new bubble below
+      if (cur && cur.text.trim()) cur = null;
+      break;
+    case "saved": {
+      const box = div("files");
+      for (const f of ev.files) {
+        const row = div("file", `<span><b>${esc(f.name)}</b> <span class="dim">saved, ${f.lines} lines</span></span>`);
+        const run = document.createElement("button"); run.textContent = "Run";
+        run.onclick = async () => { const r = await api.run_file(f.name); if (String(r).startsWith("error")) alert(r); };
+        const show = document.createElement("button"); show.textContent = "Show in folder";
+        show.onclick = () => api.show_file(f.name);
+        row.append(run, show); box.appendChild(row);
+      }
+      if (cur && cur.msg) cur.msg.after(box); else add(box);
+      scroll(); break;
+    }
+    case "tool": {
+      const arg = Object.values(ev.args || {})[0];
+      const label = TOOL_LABEL[ev.name] || `Using ${ev.name.replace(/_/g, " ")}`;
+      const t = div("tool", `<b>${esc(label)}</b> <span class="arg">${esc(String(arg ?? "").slice(0, 90))}</span> <span class="r">…</span>`);
+      orb("thinking");
+      // steps go in time order: before the still-empty answer bubble, else after what's written
+      if (cur && cur.msg && !cur.text.trim()) log.insertBefore(t, cur.msg); else add(t);
+      window._lastTool = t; scroll(); break;
+    }
+    case "tool_result": {
+      const r = window._lastTool?.querySelector(".r");
+      if (r) { r.textContent = ev.ok ? "done" : "failed: " + ev.result.replace(/^ERROR:\s*/, "").slice(0, 120);
+        r.className = "r " + (ev.ok ? "ok" : "bad"); }
+      break;
+    }
+    case "sources":
+      for (const s of ev.items) if (!pendingSources.some(p => p.url === s.url)) pendingSources.push(s);
+      break;
+    case "allow": showAllow(ev); break;
+    case "suggestions":
+      badge(ev.count);
+      add(div("notice", "A lesson from outside content is waiting for your OK: Settings > Self-improvement."));
+      break;
+    case "error": add(div("error", "Something went wrong: " + esc(ev.text))); break;
+    case "done": {
+      if (cur && /^\s*NOTHING_NEW\.?\s*$/.test(cur.text)) cur.text = "";  // routine had nothing to report
+      if (cur && !cur.text.trim()) { if (!ev.text || /NOTHING_NEW/.test(ev.text)) cur.msg.remove(); else { cur.text = ev.text; render(); } }
+      const live = cur && cur.msg && cur.msg.isConnected;
+      if (pendingSources.length) {
+        const answer = cur ? cur.text : (ev.text || "");
+        const cited = pendingSources.filter(s => answer.includes(`[${s.n}]`));
+        const list = (cited.length ? cited : pendingSources).slice(0, 6);
+        const box = div("sources", "Sources " + list.map(s =>
+          `<a href="${esc(s.url)}" title="${esc(s.url)}">[${s.n}] ${esc(s.title.slice(0, 60))}</a>`).join(" "));
+        if (live) cur.el.appendChild(box); else add(box);
+        pendingSources = [];
+      }
+      if (live) {
+        const total = ((performance.now() - t0) / 1000).toFixed(1);
+        const first = tFirst ? ((tFirst - t0) / 1000).toFixed(1) : null;
+        const meta = div("meta", first ? `First word in ${first} s, done in ${total} s` : `Done in ${total} s`);
+        const thumb = document.createElement("button"); thumb.className = "thumb"; thumb.textContent = "Bad answer";
+        thumb.title = "Nova will learn from this when it improves itself";
+        const q = lastQuestion, a = cur.text;
+        thumb.onclick = () => { api.feedback(q, a); thumb.textContent = "Noted"; thumb.disabled = true; };
+        const cp = document.createElement("button"); cp.className = "thumb copyall"; cp.textContent = "Copy answer";
+        meta.append(cp, thumb); cur.el.appendChild(meta);
+      }
+      cur = null; setBusy(false); input.focus(); break;
+    }
+  }
+};
+
+function showAllow(ev) {
+  const what = ev.preview ? ev.preview : ev.name === "run_powershell" ? ev.args.command
+    : ev.name === "write_file" ? `${ev.args.path}\n\n${(ev.args.content || "").slice(0, 1500)}`
+    : JSON.stringify(ev.args, null, 1);
+  const labels = { create_routine: "Save this routine?", change_routine: "Change this routine?",
+    delete_routine: "Delete this routine?", click: "Click this?", type_text: "Type this?", press_keys: "Press these keys?",
+    pc_setting: "Change this setting?", close_window: "Close this window?", run_code: "Run this program to test it?", run_powershell: "Run this command?", write_file: "Save this file?",
+    add_rule: "Add this rule to myself?", remove_rule: "Remove this rule of mine?", create_tool: "Give myself this new tool?",
+    delete_tool: "Delete this tool of mine?", edit_own_code: "Change my own code?", undo_self_change: "Undo my last change to myself?" };
+  const cata = ev.level === "catastrophic";
+  const label = cata ? "This can't be undone. Are you sure?" : (labels[ev.name] || `Allow ${ev.name.replace(/_/g, " ")}?`);
+  const why = (ev.from_phone ? `<div class="why">This request came from your phone, so Nova checks with you first.</div>` : "")
+    + (ev.reason ? `<div class="why">This ${esc(ev.reason)}.</div>` : "");
+  const card = div("allow" + (cata ? " cata" : ""), `<b>${esc(label)}</b>${why}<pre>${esc(what)}</pre>`);
+  const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = cata ? "Yes, do it" : "Allow";
+  const no = document.createElement("button"); no.textContent = "Deny"; no.style.marginLeft = "6px";
+  const answer = ok => { api.allow_reply(ev.id, ok); card.classList.add("done"); yes.disabled = no.disabled = true;
+    (ok ? yes : no).textContent = ok ? "Allowed" : "Denied"; };
+  yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  card.append(yes, no);
+  if (ev.always) {
+    const all = document.createElement("button"); all.textContent = "Always allow (until restart)"; all.style.marginLeft = "6px";
+    all.onclick = () => { api.allow_reply(ev.id, true, true); card.classList.add("done"); yes.disabled = no.disabled = all.disabled = true;
+      all.textContent = "Always allowed"; };
+    card.appendChild(all);
+  }
+  if (cur && cur.msg && !cur.text.trim()) log.insertBefore(card, cur.msg); else add(card);
+  scroll(true); yes.focus();
+}
+
+// ---------- sending ----------
+async function send(text, spoken = false) {
+  text = text.trim();
+  if (!text || busy || !api) return;
+  addUser(text); lastQuestion = text;
+  if (spoken) log.lastElementChild.classList.add("spoken");
+  setBusy(true); t0 = performance.now(); tFirst = 0; pendingSources = []; newBot();
+  const ok = await api.send(text, spoken);
+  if (!ok) { cur.msg.remove(); cur = null; setBusy(false); add(div("error", "Nova is still busy (loading, or a routine is running). Try again in a moment.")); }
+}
+$("send").onclick = () => { const t = input.value; input.value = ""; grow(); send(t); };
+$("stop").onclick = () => api && api.stop();
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("send").click(); }
+});
+const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; };
+input.addEventListener("input", grow);
+
+// ---------- voice ----------
+async function toggleMic() {
+  if (!api || $("mic").disabled || busy) return;
+  if (!recording) {
+    if (await api.start_recording()) {
+      recording = true; $("mic").classList.add("rec"); settle();
+      $("hint").textContent = "Listening. Press Ctrl+Space or the mic again when you're done.";
+    }
+    return;
+  }
+  recording = false; $("mic").classList.remove("rec"); orb("thinking"); $("hint").textContent = "Turning your voice into text…";
+  const r = await api.stop_recording();
+  $("hint").textContent = HINT; settle();
+  if (r.text) send(r.text, true);
+  else $("hint").textContent = "I didn't catch anything. Try again a bit closer to the mic.";
+}
+$("mic").onclick = toggleMic;
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.code === "Space") { e.preventDefault(); toggleMic(); }
+  if (e.key === "Escape" && busy) api.stop();
+});
+
+// ---------- header buttons ----------
+const WELCOME = $("welcome").outerHTML, HINT = $("hint").textContent;
+function wireSuggestions() {
+  document.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => send(b.dataset.ask));
+}
+wireSuggestions();
+$("newBtn").onclick = async () => {
+  if (!api) return; await api.new_chat();
+  log.innerHTML = WELCOME; if (window._name) $("hello").textContent = `Hi, I'm ${window._name}.`;
+  wireSuggestions(); cur = null; pendingSources = []; setBusy(false); input.focus();
+};
+async function showMemory() {
+  const facts = await api.memory_list(), ul = $("memList"); ul.innerHTML = "";
+  if (!facts.length) ul.innerHTML = '<li style="color:var(--dim)">Nothing yet. Say "remember that …"</li>';
+  for (const f of facts) {
+    const li = document.createElement("li"); const s = document.createElement("span"); s.textContent = f;
+    const b = document.createElement("button"); b.textContent = "Forget";
+    b.onclick = async () => { await api.memory_forget(f); showMemory(); };
+    li.append(s, b); ul.appendChild(li);
+  }
+  if (!$("memDlg").open) $("memDlg").showModal();
+}
+$("memBtn").onclick = () => api && showMemory();
+
+// ---------- settings: voice + self-improvement ----------
+function voiceLabel(id) {  // en_US-ryan-high -> Ryan (US, high)
+  const [loc, name, q] = id.split("-");
+  const nice = name.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  return `${nice} (${loc.split("_")[1]}, ${q})`;
+}
+async function showSettings() {
+  const v = await api.voice_settings();
+  for (const [lang, sel] of [["en", $("vEn")], ["hu", $("vHu")]]) {
+    sel.innerHTML = "";
+    for (const id of v.voices[lang]) {
+      const o = document.createElement("option"); o.value = id; o.textContent = voiceLabel(id);
+      if (id === v[lang]) o.selected = true; sel.appendChild(o);
+    }
+  }
+  $("vSpeed").value = v.speed; $("vSpeedV").textContent = (+v.speed).toFixed(2) + "×";
+  $("thinkCode").checked = !!v.think_code; $("codeDir").textContent = "Your code is saved in " + v.code_dir;
+  await showSelf();
+  showKb(await api.knowledge_stats());
+  showMode(await api.control_mode());
+  showAccounts(await api.school_status());
+  if (!$("setDlg").open) $("setDlg").showModal();
+}
+function badge(n) { $("setBtn").textContent = n ? `Settings (${n})` : "Settings"; }
+async function showSuggestions() {
+  const items = await api.suggestions_list(), ul = $("sugList");
+  badge(items.length);
+  ul.innerHTML = ""; $("sugBox").hidden = !items.length;
+  for (const s of items) {
+    const li = document.createElement("li");
+    const label = { add_rule: "New rule", create_tool: "New tool", edit_own_code: "Code change",
+                    remove_rule: "Remove rule", delete_tool: "Delete tool" }[s.tool] || s.tool;
+    li.innerHTML = `<div><b>${esc(label)}</b> <span class="when">${esc(s.when)}</span><pre>${esc(String(s.preview).slice(0, 900))}</pre></div>`;
+    const ok = document.createElement("button"); ok.className = "primary"; ok.textContent = "Apply";
+    ok.onclick = async () => { ok.disabled = true; const r = await api.suggestion_apply(s.id); if (r.startsWith("ERROR")) alert(r); showSuggestions(); showSelf(); };
+    const no = document.createElement("button"); no.textContent = "Dismiss";
+    no.onclick = async () => { await api.suggestion_dismiss(s.id); showSuggestions(); };
+    const act = document.createElement("div"); act.className = "sugact"; act.append(ok, no); li.appendChild(act);
+    ul.appendChild(li);
+  }
+}
+$("ruleReview").onchange = async e => { e.target.checked = await api.rule_review_set(e.target.checked); };
+$("learnAuto").onchange = async e => { e.target.checked = await api.learn_auto_set(e.target.checked); };
+$("savedBtn").onclick = async () => {
+  const p = await api.saved_reels_pick();
+  if (!p) return;
+  setDlg.close();
+  send(`Learn from my saved Instagram reels: ${p}`);
+};
+document.querySelectorAll("#snav [data-tab]").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll("#snav [data-tab]").forEach(x => x.classList.toggle("on", x === btn));
+  document.querySelectorAll("#setDlg .pane").forEach(x => x.classList.toggle("on", x.dataset.pane === btn.dataset.tab));
+  document.querySelector("#setDlg .spane").scrollTop = 0;
+});
+async function showClaude() {
+  const c = await api.claude_status();
+  $("claudeOn").checked = c.on; $("claudeModel").value = c.model;
+  $("claudeInfo").className = "note"; $("claudeInfo").textContent = c.has_key ? "Key saved." : "No key yet.";
+}
+$("claudeSave").onclick = async () => {
+  await api.claude_set($("claudeOn").checked, $("claudeModel").value.trim(), $("claudeKey").value.trim());
+  $("claudeKey").value = ""; await showClaude(); $("claudeInfo").textContent += " Saved.";
+};
+$("claudeOn").onchange = () => $("claudeSave").onclick();
+$("claudeForget").onclick = async () => { await api.claude_forget_key(); showClaude(); };
+$("claudeTest").onclick = async () => {
+  $("claudeInfo").className = "note"; $("claudeInfo").textContent = "Asking Claude…"; $("claudeTest").disabled = true;
+  const r = await api.claude_test(); $("claudeTest").disabled = false;
+  const bad = r.startsWith("ERROR");
+  $("claudeInfo").className = "note " + (bad ? "err" : "good"); $("claudeInfo").textContent = bad ? r : "Works: Claude answered.";
+};
+async function showMail() {
+  const m = await api.mail_status();
+  $("mailState").textContent = m.connected ? `Connected: ${m.address}` : "Not connected";
+  $("mailState").className = "acct-state" + (m.connected ? " on" : "");
+  $("mailForm").hidden = m.connected; $("mailOut").hidden = !m.connected;
+}
+$("mailProv").onchange = () => $("mailCustom").hidden = $("mailProv").value !== "custom";
+$("mailGo").onclick = async () => {
+  $("mailErr").textContent = ""; $("mailGo").disabled = true;
+  const r = await api.mail_login($("mailProv").value, $("mailAddr").value.trim(), $("mailPass").value,
+    $("mailImap").value.trim(), $("mailSmtp").value.trim(), 0);
+  $("mailGo").disabled = false; $("mailPass").value = "";
+  if (!r.ok) $("mailErr").textContent = r.error;
+  showMail();
+};
+$("mailOut").onclick = async () => { await api.mail_logout(); showMail(); };
+async function showDchat() {
+  const d = await api.dchat_status();
+  $("dcState").textContent = d.connected ? (d.running ? "Connected, listening" : "Saved, not running" + (d.error ? ": " + d.error : "")) : "Not connected";
+  if (d.connected && d.ignored) $("dcErr").textContent = `A DM came from ID ${d.ignored}, which is not the user ID you saved (${d.user_id}), so Nova ignored it. Disconnect and enter the right ID.`;
+  $("dcState").className = "acct-state" + (d.connected && d.running ? " on" : "");
+  $("dcForm").hidden = d.connected; $("dcOut").hidden = !d.connected;
+}
+$("dcGo").onclick = async () => {
+  $("dcErr").textContent = ""; $("dcGo").disabled = true; $("dcGo").textContent = "Connecting…";
+  const r = await api.dchat_connect($("dcToken").value.trim(), $("dcUser").value.trim());
+  $("dcGo").disabled = false; $("dcGo").textContent = "Connect chat"; $("dcToken").value = "";
+  if (!r.ok) $("dcErr").textContent = r.error || "Could not connect.";
+  showDchat();
+};
+$("dcOut").onclick = async () => { await api.dchat_disconnect(); showDchat(); };
+async function showPhone() {
+  try {
+    const r = await api.remote_link();
+    $("qrBox").innerHTML = r.qr || "";
+    $("phoneInfo").textContent = r.link ? r.link : "Waiting for Tailscale…";
+  } catch (e) { document.querySelector('[data-tab="phone"]').hidden = true; document.querySelector('[data-pane="phone"]').hidden = true; }
+}
+$("phoneReset").onclick = async () => {
+  if (!confirm("Make a new link? The phone must scan the new code.")) return;
+  await api.remote_reset(); showPhone();
+};
+async function showSaved() {
+  const s = await api.saved_reels_status();
+  if (s.waiting + s.ai + s.off + s.failed)
+    $("savedBtn").title = `${s.waiting} waiting, ${s.ai} AI reels learned, ${s.off} skipped (not AI), ${s.failed} couldn't open`;
+}
+$("keepVision").onchange = async e => { e.target.checked = (await api.gpu_set(e.target.checked)).keep_vision; };
+$("gpuFreeBtn").onclick = async () => { $("gpuMsg").textContent = await api.gpu_free_now(); };
+function igShow(st) {
+  $("igInfo").textContent = st.connected ? `Connected${st.username ? " as @" + st.username : ""}. Nova reads your Saved reels and finds AI reels.` : "Not connected.";
+  $("igBtn").textContent = st.connected ? "Disconnect" : "Connect Instagram";
+}
+$("igBtn").onclick = async () => {
+  if ((await api.ig_status()).connected) { igShow(await api.ig_disconnect()); return; }
+  $("igBtn").disabled = true;
+  $("igInfo").textContent = "Log in to Instagram in the window that opened (you have 5 minutes)…";
+  const r = await api.ig_connect();
+  $("igBtn").disabled = false;
+  igShow(r.status);
+  if (!r.ok) $("igInfo").textContent = "Not connected: " + r.error;
+};
+async function showIg() { igShow(await api.ig_status()); }
+async function showGpu() { $("keepVision").checked = (await api.gpu_get()).keep_vision; }
+async function showSelf() {
+  showSuggestions();
+  showGpu();
+  showIg();
+  showSaved();
+  showPhone();
+  showClaude();
+  showMail();
+  showDchat();
+  $("learnAuto").checked = await api.learn_auto_get();
+  $("ruleReview").checked = await api.rule_review_get();
+  const h = await api.self_history();
+  $("selfInfo").textContent = `My tools: ${h.plugins.join(", ") || "none yet"}\nMy rules:\n${h.rules || "(none yet)"}`;
+  const ul = $("selfList"); ul.innerHTML = "";
+  for (const c of h.changes.filter(c => c.what.startsWith("nova: ") || c.what.startsWith("Revert")).slice(0, 12)) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="when">${esc(c.when)}</span><span>${esc(c.what.replace(/^nova: /, ""))}</span>`;
+    ul.appendChild(li);
+  }
+  if (!ul.children.length) ul.innerHTML = '<li style="color:var(--dim)">No self-changes yet. Try: "boost yourself"</li>';
+}
+$("vEn").onchange = e => api.set_voice("en", e.target.value);
+$("vHu").onchange = e => api.set_voice("hu", e.target.value);
+document.querySelectorAll("[data-test]").forEach(b => b.onclick = () => {
+  const lang = b.dataset.test; api.test_voice(lang, $(lang === "en" ? "vEn" : "vHu").value);
+});
+$("vSpeed").oninput = e => { $("vSpeedV").textContent = (+e.target.value).toFixed(2) + "×"; };
+$("vSpeed").onchange = e => { api.set_speed(+e.target.value); api.test_voice("en", $("vEn").value); };
+function showKb(k) {
+  $("kbInfo").textContent = k.pages
+    ? `${k.pages} pages learned (${k.pieces} pieces). Recently:\n• ${k.recent.join("\n• ")}`
+    : 'Nothing learned yet. Ask about something recent, or say "learn about …".';
+}
+$("kbClear").onclick = async () => { if (confirm("Forget everything Nova learned from the internet?")) showKb(await api.knowledge_clear()); };
+// ---------- routines ----------
+let routineItems = [];
+function showRoutines(items) {
+  routineItems = items || [];
+  const bar = $("rtbar"); bar.innerHTML = "";
+  for (const r of routineItems.filter(r => r.enabled !== false).slice(0, 8)) {
+    const b = document.createElement("button"); b.textContent = r.name; b.title = `${r.when}. Click to run it now.`;
+    b.onclick = () => api.routine_run(r.id);
+    bar.appendChild(b);
+  }
+  bar.hidden = !bar.children.length;
+  const ul = $("rtList"); ul.innerHTML = "";
+  if (!routineItems.length) ul.innerHTML = '<li style="display:block; color:var(--dim)">No routines yet. Make one below, or ask Nova.</li>';
+  for (const r of routineItems) {
+    const on = r.enabled !== false;
+    const li = document.createElement("li");
+    const last = r.last_run ? `Last run ${r.last_run.replace("T", " ").slice(0, 16)}: ${r.last_result || "done"}` : "Not run yet";
+    li.innerHTML = `<span class="rname ${on ? "" : "off"}">${esc(r.name)}</span>
+      <span class="rwhen">${esc(r.when)}${on && r.next ? `, next ${esc(r.next)}` : on ? "" : " (paused)"}</span>
+      <span class="ract"></span><span class="rlast">${esc(r.task)}\n${esc(last.slice(0, 260))}</span>`;
+    const act = li.querySelector(".ract");
+    const run = document.createElement("button"); run.textContent = "Run now";
+    run.onclick = () => { api.routine_run(r.id); $("rtDlg").close(); };
+    const tog = document.createElement("button"); tog.textContent = on ? "Pause" : "Resume";
+    tog.onclick = () => api.routine_toggle(r.id, !on);
+    const ph = document.createElement("button"); ph.textContent = r.phone ? "Phone: on" : "Phone: off";
+    ph.title = "Also send the result to your phone (Discord)";
+    ph.onclick = () => api.routine_phone(r.id, !r.phone);
+    const del = document.createElement("button"); del.textContent = "Delete";
+    del.onclick = () => { if (confirm(`Delete the routine "${r.name}"?`)) api.routine_delete(r.id); };
+    act.append(run, tog, ph, del); ul.appendChild(li);
+  }
+}
+let whenTimer = null;
+$("rtWhen").oninput = () => {
+  clearTimeout(whenTimer);
+  whenTimer = setTimeout(async () => {
+    const r = await api.parse_when($("rtWhen").value);
+    $("rtWhenOk").textContent = r.ok ? r.text : r.text; $("rtWhenOk").className = "note " + (r.ok ? "good" : "err");
+  }, 250);
+};
+$("rtCreate").onclick = async () => {
+  const name = $("rtName").value.trim(), task = $("rtTask").value.trim();
+  if (!name || !task) { $("rtErr").textContent = "Give it a name and say what to do."; return; }
+  const r = await api.routine_create(name, task, $("rtWhen").value);
+  if (r !== "ok") { $("rtErr").textContent = r; return; }
+  $("rtErr").textContent = ""; $("rtName").value = $("rtTask").value = $("rtWhen").value = "";
+  $("rtWhenOk").textContent = "Runs only when you click its button"; $("rtWhenOk").className = "note";
+};
+$("startup").onchange = async e => { e.target.checked = await api.startup_set(e.target.checked); };
+$("rtBtn").onclick = async () => {
+  if (!api) return;
+  showRoutines(await api.routines_list());
+  $("startup").checked = await api.startup_get();
+  if (!$("rtDlg").open) $("rtDlg").showModal();
+};
+
+// ---------- school accounts + phone ----------
+function showAccounts(st) {
+  const set = (id, s, on, text) => { $(id).textContent = text; $(id).className = "acct-state" + (on ? " on" : ""); };
+  const k = st.kreta || {}, m = st.moodle || {}, p = st.phone || {};
+  set("krState", k, k.connected, k.connected ? `Connected: ${k.user || ""}${k.school ? ", " + k.school : ""}` : "Not connected");
+  set("moState", m, m.connected, m.connected ? `Connected: ${m.user || ""}` : "Not connected");
+  set("phState", p, p.connected, p.connected ? `Connected${p.channel ? ": " + p.channel : ""}` : "Not connected");
+  $("krForm").hidden = !!k.connected; $("krOut").hidden = !k.connected;
+  $("moForm").hidden = !!m.connected; $("moOut").hidden = !m.connected;
+  $("phForm").hidden = !!p.connected; $("phOut").hidden = $("phTest").hidden = !p.connected;
+}
+async function acct(errId, call, busyBtn) {
+  $(errId).textContent = ""; if (busyBtn) { busyBtn.disabled = true; }
+  try {
+    const r = await call();
+    showAccounts(r.status);
+    if (!r.ok) $(errId).textContent = r.error;
+    return r.ok;
+  } finally { if (busyBtn) busyBtn.disabled = false; }
+}
+let schoolTimer = null;
+$("krSchool").oninput = () => {
+  clearTimeout(schoolTimer);
+  schoolTimer = setTimeout(async () => {
+    const q = $("krSchool").value.trim(); const pick = $("krPick");
+    if (q.length < 3) { pick.hidden = true; return; }
+    const res = await api.kreta_search(q);
+    pick.innerHTML = res.map(s => `<option value="${esc(s.code)}">${esc(s.label || s.name)}</option>`).join("");
+    pick.hidden = !res.length;
+  }, 350);
+};
+$("krGo").onclick = async () => {
+  const code = $("krPick").hidden ? "" : $("krPick").value;
+  if (!code) { $("krErr").textContent = "Pick your school from the list first."; return; }
+  const ok = await acct("krErr", () => api.kreta_login(code, $("krUser").value.trim(), $("krPass").value), $("krGo"));
+  $("krPass").value = ""; if (ok) $("krUser").value = "";
+};
+$("krBrowser").onclick = async () => { await api.kreta_browser_start(); $("krPasteRow").hidden = false; $("krPaste").focus(); };
+$("krFinish").onclick = async () => { if (await acct("krErr", () => api.kreta_browser_finish($("krPaste").value), $("krFinish"))) { $("krPaste").value = ""; $("krPasteRow").hidden = true; } };
+$("krOut").onclick = () => acct("krErr", () => api.kreta_logout());
+$("moGo").onclick = async () => {
+  const ok = await acct("moErr", () => api.moodle_login($("moUser").value.trim(), $("moPass").value), $("moGo"));
+  $("moPass").value = ""; if (ok) $("moUser").value = "";
+};
+$("moOut").onclick = () => acct("moErr", () => api.moodle_logout());
+$("phGo").onclick = async () => { if (await acct("phErr", () => api.phone_connect($("phUrl").value.trim()), $("phGo"))) $("phUrl").value = ""; };
+$("phTest").onclick = async () => { if (await acct("phErr", () => api.phone_test(), $("phTest"))) { $("phErr").className = "note good"; $("phErr").textContent = "Sent. Check Discord on your phone."; setTimeout(() => $("phErr").className = "note err", 4000); } };
+$("phOut").onclick = () => acct("phErr", () => api.phone_disconnect());
+
+function showMode(mode) {
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.checked = r.value === mode);
+  const b = $("modeBadge");
+  b.hidden = mode === "careful";
+  b.textContent = mode === "full" ? "Full control" : "Trusted";
+  b.className = "badge" + (mode === "trusted" ? " trusted" : "");
+}
+document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = async () => showMode(await api.set_control_mode(r.value)));
+$("modeBadge").onclick = () => api && showSettings();
+$("thinkCode").onchange = e => api.set_think_code(e.target.checked);
+$("undoBtn").onclick =async () => { const r = await api.undo_self_change(); alert(r); showSelf(); };
+$("restartBtn").onclick = () => api.restart();
+$("setBtn").onclick = () => api && showSettings();
+
+window.addEventListener("pywebviewready", async () => {
+  api = window.pywebview.api;
+  const info = await api.info();
+  $("title").textContent = info.name; document.title = info.name; window._name = info.name;
+  if ($("hello")) $("hello").textContent = `Hi, I'm ${info.name}.`;
+  showMode(info.mode || "careful");
+  showRoutines(await api.routines_list());
+  showSuggestions();
+  input.placeholder = `Message ${info.name}`;
+  if (info.voice) $("mic").disabled = false;
+  input.focus();
+});
+</script>
+</body>
+</html>

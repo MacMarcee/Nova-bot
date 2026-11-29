@@ -1,0 +1,9 @@
+data/
+nova.log
+__pycache__/
+*.pyc
+data/shortcuts/
+config.json
+self_rules.md
+.env
+.venv/
