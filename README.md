@@ -30,6 +30,12 @@ and runs on the agent CLI you already pay for (Claude Code first).
 | `docs/grok-bot/` | Notes on how Grok Bot works |
 | `legacy/` | The old Nova Windows desktop app |
 
+## Run the UI locally
+
+```bash
+cd web && npm install && npm run dev   # http://localhost:5173
+```
+
 ## Self-host
 
 Coming soon: one script on a fresh Ubuntu VPS.
@@ -37,9 +43,3 @@ Coming soon: one script on a fresh Ubuntu VPS.
 ## License
 
 MIT
-
-## Run the UI locally
-
-```bash
-cd web && npm install && npm run dev   # http://localhost:5173
-```
