@@ -1,6 +1,7 @@
 //! nova-server: API + event stream + bot supervisor. Serves the web UI too.
 mod apps;
 mod db;
+mod groups;
 mod harness;
 mod routines;
 mod supervisor;
@@ -70,6 +71,9 @@ async fn main() {
         .route("/bots", get(list_bots).post(create_bot))
         .route("/bots/{id}", patch(update_bot).delete(delete_bot))
         .route("/bots/{id}/messages", get(list_messages).post(post_message))
+        .route("/groups", get(groups::list).post(groups::create))
+        .route("/groups/{id}", patch(groups::update).delete(groups::delete))
+        .route("/groups/{id}/messages", get(groups::messages).post(groups::post))
         .route("/routines", get(list_routines).post(create_routine))
         .route("/routines/{id}", patch(update_routine).delete(delete_routine))
         .route("/routines/{id}/run", post(run_routine))
@@ -162,6 +166,7 @@ async fn update_bot(State(app): S, Path(id): Path<String>, Json(p): Json<Value>)
 
 async fn delete_bot(State(app): S, Path(id): Path<String>) -> StatusCode {
     app.db.delete_bot(&id);
+    groups::forget_bot(&app, &id);
     supervisor::emit(&app, json!({"type": "deleted", "id": id}));
     StatusCode::NO_CONTENT
 }
@@ -194,7 +199,7 @@ async fn post_message(State(app): S, Path(id): Path<String>, Json(p): Json<Post>
     };
     let task = tokio::spawn(supervisor::run_turn(app.clone(), id, prompt));
     if p.wait {
-        let reply = task.await.unwrap_or_else(|_| "The turn crashed.".into());
+        let reply = task.await.map(|r| r.unwrap_or_else(|e| e)).unwrap_or_else(|_| "The turn crashed.".into());
         return Ok(Json(json!({"message": m, "reply": reply})));
     }
     Ok(Json(json!({"message": m})))

@@ -165,3 +165,12 @@ input, textarea, select { background: var(--surface); }
 .days small { color: var(--muted); font-size: 12px; margin-left: 4px; }
 .err { color: #e54d2e; font-size: 13px; }
 .toast { position: fixed; bottom: 20px; right: 24px; background: var(--text); color: var(--on-text); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
+/* groups */
+.stack { position: relative; flex: none; }
+.stack span { position: absolute; display: block; line-height: 0; }
+.msg.bot.in-group .said { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; }
+.msg.bot.in-group .said time { color: var(--muted); font-size: 12px; }
+.pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; }
+.pick-list .order { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.pick-list .active .order { background: var(--text); color: var(--on-text); }
+.panel .row { width: 100%; }

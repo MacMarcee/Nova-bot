@@ -18,7 +18,7 @@ export interface Bot {
 
 export type Message =
   | { kind: "user"; text: string; time: string; id?: number; sender?: string | null }
-  | { kind: "bot"; text: string; time: string; id?: number }
+  | { kind: "bot"; text: string; time: string; id?: number; sender?: string | null }
   | { kind: "error"; text: string; id?: number }
   | { kind: "step"; tool: string; detail: string; id?: number }
   | { kind: "approval"; action: string; detail: string; id?: number };

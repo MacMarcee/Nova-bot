@@ -45,12 +45,12 @@ fn say(app: &App, bot_id: &str, kind: &str, text: &str, tool: Option<&str>) {
     emit(app, json!({"type": "message", "message": m}));
 }
 
-/// Run one turn and return the bot's final reply (or the error text).
-pub async fn run_turn(app: Arc<App>, bot_id: String, prompt: String) -> String {
+/// Run one turn and return the bot's final reply, or the error text.
+pub async fn run_turn(app: Arc<App>, bot_id: String, prompt: String) -> Result<String, String> {
     let lock = app.locks.lock().await.entry(bot_id.clone()).or_default().clone();
     let _guard = lock.lock().await; // turns for the same bot queue up here
 
-    let Some(mut bot) = app.db.bot(&bot_id) else { return "Bot not found.".into() };
+    let Some(mut bot) = app.db.bot(&bot_id) else { return Err("Bot not found.".into()) };
     set_status(&app, &mut bot, "working", None);
 
     let mut result = attempt(&app, &mut bot, &prompt).await;
@@ -63,12 +63,12 @@ pub async fn run_turn(app: Arc<App>, bot_id: String, prompt: String) -> String {
     match result {
         Ok(reply) => {
             set_status(&app, &mut bot, "idle", Some(&reply));
-            reply
+            Ok(reply)
         }
         Err(e) => {
             say(&app, &bot.id, "error", &e, None);
             set_status(&app, &mut bot, "error", Some(&e));
-            e
+            Err(e)
         }
     }
 }

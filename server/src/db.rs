@@ -52,6 +52,16 @@ pub struct Message {
     pub created_at: i64,
 }
 
+/// A group chat: several bots in one conversation. Its messages use bot_id "g:<id>".
+#[derive(Serialize, Clone, Debug)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub members: Vec<String>, // bot ids, in the order they answer
+    pub last: String,
+    pub updated_at: i64,
+}
+
 pub struct Db(Mutex<Connection>);
 
 const BOT_COLS: &str = "id, name, role, color, shape, harness, model, status, last, updated_at, session_id, apps_off";
@@ -62,6 +72,16 @@ fn bot_row(r: &rusqlite::Row) -> rusqlite::Result<Bot> {
         harness: r.get(5)?, model: r.get(6)?, status: r.get(7)?, last: r.get(8)?, updated_at: r.get(9)?,
         session_id: r.get(10)?,
         apps_off: r.get::<_, String>(11)?.split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
+    })
+}
+
+const GROUP_COLS: &str = "id, name, members, last, updated_at";
+
+fn group_row(r: &rusqlite::Row) -> rusqlite::Result<Group> {
+    Ok(Group {
+        id: r.get(0)?, name: r.get(1)?,
+        members: r.get::<_, String>(2)?.split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
+        last: r.get(3)?, updated_at: r.get(4)?,
     })
 }
 
@@ -95,6 +115,9 @@ impl Db {
                days TEXT NOT NULL DEFAULT '', every_hours INTEGER NOT NULL DEFAULT 0,
                token TEXT NOT NULL UNIQUE, paused INTEGER NOT NULL DEFAULT 0,
                last_run INTEGER, next_run INTEGER);
+             CREATE TABLE IF NOT EXISTS bot_groups (
+               id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL DEFAULT '',
+               last TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              -- a crash mid-turn leaves bots 'working': reset them on start
              UPDATE bots SET status='idle' WHERE status='working';",
@@ -132,6 +155,33 @@ impl Db {
         c.execute("DELETE FROM messages WHERE bot_id=?1", [id]).unwrap();
         c.execute("DELETE FROM routines WHERE bot_id=?1", [id]).unwrap();
         c.execute("DELETE FROM bots WHERE id=?1", [id]).unwrap();
+    }
+
+    pub fn groups(&self) -> Vec<Group> {
+        let c = self.0.lock().unwrap();
+        let mut s = c.prepare(&format!("SELECT {GROUP_COLS} FROM bot_groups ORDER BY updated_at DESC")).unwrap();
+        s.query_map([], group_row).unwrap().filter_map(Result::ok).collect()
+    }
+
+    pub fn group(&self, id: &str) -> Option<Group> {
+        let c = self.0.lock().unwrap();
+        c.query_row(&format!("SELECT {GROUP_COLS} FROM bot_groups WHERE id=?1"), [id], group_row).optional().unwrap()
+    }
+
+    pub fn save_group(&self, g: &Group) {
+        self.0.lock().unwrap()
+            .execute(
+                "INSERT INTO bot_groups (id,name,members,last,updated_at) VALUES (?1,?2,?3,?4,?5)
+                 ON CONFLICT(id) DO UPDATE SET name=?2,members=?3,last=?4,updated_at=?5",
+                params![g.id, g.name, g.members.join(","), g.last, g.updated_at],
+            )
+            .unwrap();
+    }
+
+    pub fn delete_group(&self, id: &str) {
+        let c = self.0.lock().unwrap();
+        c.execute("DELETE FROM messages WHERE bot_id=?1", [format!("g:{id}")]).unwrap();
+        c.execute("DELETE FROM bot_groups WHERE id=?1", [id]).unwrap();
     }
 
     pub fn routines(&self) -> Vec<Routine> {

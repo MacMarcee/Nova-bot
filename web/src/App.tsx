@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, toBot, toMessage, type Routine, type ServerEvent, type Settings } from "./api";
+import { api, groupTime, toBot, toMessage, type Group, type Routine, type ServerEvent, type Settings } from "./api";
 import { Avatar } from "./Avatar";
 import { AppsPage, RoutinesPage, SettingsPage, schedule } from "./Pages";
 import * as seed from "./data";
@@ -29,6 +29,21 @@ function Md({ text }: { text: string }) {
   return <>{out}</>;
 }
 
+// A group's face: its first members' avatars, overlapping.
+function Stack({ bots, size = 36 }: { bots: Bot[]; size?: number }) {
+  const shown = bots.slice(0, 3);
+  const s = Math.round(size * 0.62);
+  return (
+    <div className="stack" style={{ width: size, height: size }}>
+      {shown.map((b, i) => (
+        <span key={b.id} style={{ left: (i * (size - s)) / Math.max(shown.length - 1, 1), top: i % 2 ? size - s : 0 }}>
+          <Avatar color={b.color} shape={b.shape} size={s} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function StatusDot({ status }: { status: Bot["status"] }) {
   return <span className={`dot ${status}`} title={status} />;
 }
@@ -46,6 +61,8 @@ export default function App() {
   const [view, setView] = useState<"chat" | "routines" | "apps" | "settings">("chat");
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [settings, setSettings] = useState<Settings>({});
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [editingGroup, setEditingGroup] = useState<Partial<Group> | null>(null);
 
   // Load real bots; keep the demo data if the server isn't running.
   useEffect(() => {
@@ -54,6 +71,7 @@ export default function App() {
       api.harnesses().then((hs) => setModels(Object.fromEntries(hs.map((h) => [h.id, h.models]))));
       api.routines().then(setRoutines);
       api.settings().then(setSettings);
+      api.groups().then(setGroups);
     }).catch(() => {});
   }, []);
 
@@ -86,6 +104,11 @@ export default function App() {
         setRoutines((rs) => (rs.some((x) => x.id === r.id) ? rs.map((x) => (x.id === r.id ? r : x)) : [...rs, r]));
       } else if (ev.type === "routine_deleted") {
         setRoutines((rs) => rs.filter((r) => r.id !== ev.id));
+      } else if (ev.type === "group") {
+        const g = ev.group;
+        setGroups((gs) => (gs.some((x) => x.id === g.id) ? gs.map((x) => (x.id === g.id ? g : x)) : [g, ...gs]));
+      } else if (ev.type === "group_deleted") {
+        setGroups((gs) => gs.filter((g) => g.id !== ev.id));
       } else {
         const m = toMessage(ev.message);
         setChats((c) => {
@@ -98,9 +121,11 @@ export default function App() {
     return () => es.close();
   }, [live]);
 
-  // Load a bot's chat the first time you open it.
+  // Load a chat the first time you open it. Group chats use the key "g:<id>".
   useEffect(() => {
-    if (live && activeId && !chats[activeId]) api.messages(activeId).then((ms) => setChats((c) => ({ ...c, [activeId]: ms })));
+    if (!live || !activeId || chats[activeId]) return;
+    const load = activeId.startsWith("g:") ? api.groupMessages(activeId.slice(2)) : api.messages(activeId);
+    load.then((ms) => setChats((c) => ({ ...c, [activeId]: ms })));
   }, [live, activeId]);
 
   const newBotDialog = creating && <NewBot defaultModel={settings.default_model} onClose={() => setCreating(false)} onCreate={async (b) => {
@@ -109,6 +134,7 @@ export default function App() {
     setChats((c) => ({ ...c, [made.id]: [] })); setActiveId(made.id); setCreating(false);
   }} />;
 
+  const group = groups.find((g) => "g:" + g.id === activeId);
   const bot = bots.find((b) => b.id === activeId) ?? bots[0];
   if (!bot) return (
     <div className="empty">
@@ -117,7 +143,11 @@ export default function App() {
       {newBotDialog}
     </div>
   );
-  const msgs = chats[bot.id] ?? [];
+  const chatKey = group ? activeId : bot.id;
+  const msgs = chats[chatKey] ?? [];
+  const byId = (id?: string | null) => bots.find((b) => b.id === id);
+  const members = group ? group.members.map(byId).filter((b): b is Bot => !!b) : [];
+  const busy = members.filter((b) => b.status === "working");
 
   const remove = async () => {
     if (!confirm(`Delete ${bot.name} and its whole chat history? This can't be undone.`)) return;
@@ -137,6 +167,7 @@ export default function App() {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
+    if (group) { api.sendGroup(group.id, text).catch((e) => alert(String(e))); return; }
     if (live) { api.send(bot.id, text); return; }
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     push({ kind: "user", text, time });
@@ -153,6 +184,19 @@ export default function App() {
     setBot({ status: "idle", activity: "Idle" });
   };
 
+  const removeGroup = async (g: Group) => {
+    if (!confirm(`Delete the group "${g.name}" and its chat? The bots stay.`)) return;
+    try { await api.deleteGroup(g.id); } catch (e) { alert(String(e)); return; }
+    setGroups((gs) => gs.filter((x) => x.id !== g.id));
+    setActiveId(bots[0]?.id ?? "");
+  };
+  const saveGroup = async (g: Partial<Group>) => {
+    const saved = g.id ? await api.updateGroup(g.id, g) : await api.createGroup(g);
+    setGroups((gs) => (gs.some((x) => x.id === saved.id) ? gs.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...gs]));
+    setActiveId("g:" + saved.id); setView("chat"); setEditingGroup(null);
+  };
+
+  const shownGroups = groups.filter((g) => g.name.toLowerCase().includes(query.toLowerCase()));
   const shown = bots.filter((b) => (b.name + b.role).toLowerCase().includes(query.toLowerCase()));
   const needsYou = bots.filter((b) => b.status === "needs-you").length;
 
@@ -166,11 +210,24 @@ export default function App() {
         <input className="search" placeholder="Search bots" value={query} onChange={(e) => setQuery(e.target.value)} />
         {!live && <div className="demo">Demo data · server not running</div>}
         {needsYou > 0 && <div className="inbox">{needsYou} waiting for you</div>}
+        <nav className="roster">
+        {live && <div className="section">
+          <span>Groups</span>
+          <button className="icon" title="New group" onClick={() => setEditingGroup({ name: "", members: [] })}>+</button>
+        </div>}
+        {shownGroups.map((g) => (
+          <button key={g.id} className={`row ${"g:" + g.id === activeId ? "active" : ""}`} onClick={() => { setActiveId("g:" + g.id); setView("chat"); }}>
+            <div className="av"><Stack bots={g.members.map(byId).filter((b): b is Bot => !!b)} /></div>
+            <div className="meta">
+              <div className="top"><b>{g.name}</b><time>{groupTime(g)}</time></div>
+              <div className="last">{g.last}</div>
+            </div>
+          </button>
+        ))}
         <div className="section">
           <span>Bots</span>
           <button className="icon" title="New bot" onClick={() => setCreating(true)}>+</button>
         </div>
-        <nav className="roster">
           {shown.map((b) => (
             <button key={b.id} className={`row ${b.id === activeId ? "active" : ""}`} onClick={() => setActiveId(b.id)}>
               <div className="av"><Avatar color={b.color} shape={b.shape} /><StatusDot status={b.status} /></div>
@@ -199,14 +256,27 @@ export default function App() {
       {view === "chat" && <main className="chat">
         <header>
           <button className="who" onClick={() => setPanel(!panel)} title="Show details">
-            <Avatar color={bot.color} shape={bot.shape} size={28} />
-            <div><b>{bot.name}</b><small>{bot.role} · {bot.activity}</small></div>
+            {group ? <>
+              <Stack bots={members} size={28} />
+              <div><b>{group.name}</b><small>{busy.length ? `${busy.map((b) => b.name).join(", ")} working…` : members.map((b) => b.name).join(", ")}</small></div>
+            </> : <>
+              <Avatar color={bot.color} shape={bot.shape} size={28} />
+              <div><b>{bot.name}</b><small>{bot.role} · {bot.activity}</small></div>
+            </>}
           </button>
         </header>
         <div className="messages">
+          {group && !msgs.length && <p className="hint">Each bot answers in turn and sees what the others said. Start with @name to ask only that bot.</p>}
           {msgs.map((m, i) => {
             if (m.kind === "user" && m.sender) return <div key={i} className="msg user from-bot"><small>from {m.sender}</small><Md text={m.text} /></div>;
             if (m.kind === "user") return <div key={i} className="msg user"><Md text={m.text} /></div>;
+            if (m.kind === "bot" && group) {
+              const b = byId(m.sender);
+              return <div key={i} className="msg bot in-group">
+                <div className="said">{b && <Avatar color={b.color} shape={b.shape} size={18} />}<b>{b?.name ?? m.sender}</b><time>{m.time}</time></div>
+                <Md text={m.text} />
+              </div>;
+            }
             if (m.kind === "bot") return <div key={i} className="msg bot"><Md text={m.text} /></div>;
             if (m.kind === "error") return <div key={i} className="step error"><span>error</span>{m.text}</div>;
             if (m.kind === "step") return <div key={i} className="step"><span>{m.tool}</span>{m.detail}</div>;
@@ -223,12 +293,12 @@ export default function App() {
           })}
         </div>
         <div className="composer">
-          <select className="model" value={bot.model} onChange={(e) => setBot({ model: e.target.value })}>
+          {!group && <select className="model" value={bot.model} onChange={(e) => setBot({ model: e.target.value })}>
             {(models[bot.harness] ?? [bot.model]).map((m) => <option key={m}>{m}</option>)}
-          </select>
+          </select>}
           <div className="input">
             <textarea
-              rows={1} placeholder={`Message ${bot.name}`} value={draft}
+              rows={1} placeholder={group ? `Message ${group.name} · @name asks one bot` : `Message ${bot.name}`} value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             />
@@ -237,7 +307,28 @@ export default function App() {
         </div>
       </main>}
 
-      {panel && view === "chat" && (
+      {panel && view === "chat" && group && (
+        <aside className="panel">
+          <div className="profile">
+            <Stack bots={members} size={56} />
+            <b>{group.name}</b>
+            <small>{members.length} bots</small>
+          </div>
+          <h4>Members</h4>
+          <p className="hint">They answer in this order.</p>
+          {members.map((b) => (
+            <button key={b.id} className="row" onClick={() => setActiveId(b.id)}>
+              <div className="av"><Avatar color={b.color} shape={b.shape} size={28} /><StatusDot status={b.status} /></div>
+              <div className="meta"><b>{b.name}</b><div className="last">{b.role}</div></div>
+            </button>
+          ))}
+          <button className="link" onClick={() => setEditingGroup(group)}>Edit group</button>
+          <button className="danger" onClick={() => removeGroup(group)} disabled={busy.length > 0}
+            title={busy.length ? "Wait until the bots finish" : "Delete this group"}>Delete group</button>
+        </aside>
+      )}
+
+      {panel && view === "chat" && !group && (
         <aside className="panel">
           <div className="profile">
             <Avatar color={bot.color} shape={bot.shape} size={56} />
@@ -269,6 +360,43 @@ export default function App() {
       )}
 
       {newBotDialog}
+      {editingGroup && <GroupDialog group={editingGroup} bots={bots} onClose={() => setEditingGroup(null)} onSave={saveGroup} />}
+    </div>
+  );
+}
+
+function GroupDialog({ group, bots, onClose, onSave }: {
+  group: Partial<Group>; bots: Bot[]; onClose: () => void; onSave: (g: Partial<Group>) => Promise<void>;
+}) {
+  const [name, setName] = useState(group.name ?? "");
+  const [picked, setPicked] = useState<string[]>(group.members ?? []);
+  const [err, setErr] = useState("");
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const save = () => onSave({ id: group.id, name: name.trim(), members: picked }).catch((e) => setErr(String(e).replace(/^Error: /, "")));
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h3>{group.id ? "Edit group" : "New group"}</h3>
+        <label>Name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. School team" /></label>
+        <label>Bots <small>{picked.length} picked · they answer in the order you pick them</small></label>
+        <div className="pick-list">
+          {bots.map((b) => {
+            const n = picked.indexOf(b.id);
+            return (
+              <button key={b.id} className={`row ${n >= 0 ? "active" : ""}`} onClick={() => toggle(b.id)}>
+                <Avatar color={b.color} shape={b.shape} size={28} />
+                <div className="meta"><b>{b.name}</b><div className="last">{b.role}</div></div>
+                <span className="order">{n >= 0 ? n + 1 : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        {err && <div className="err">{err}</div>}
+        <div className="card-actions">
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={!name.trim() || picked.length < 2} onClick={save}>{group.id ? "Save" : "Create"}</button>
+        </div>
+      </div>
     </div>
   );
 }

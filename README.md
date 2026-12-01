@@ -20,6 +20,8 @@ on the agent CLI you already pay for (Claude Code first).
 - **Apps** (built): per bot, switch Web, Files, Terminal and Helpers on or off
   (blocked via Claude Code's `--disallowedTools`).
 - **Settings** (built): default model for new bots, "About you" shared with every bot, light/dark theme.
+- **Groups** (built): put several bots in one chat. Each answers in turn and sees what the
+  others said, or passes if it has nothing to add. Start a message with `@name` to ask only that bot.
 - **Bots message each other**
 - **Computer use**: a browser per bot
 - **Memory** per bot
