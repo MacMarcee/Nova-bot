@@ -63,6 +63,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>({});
   const [groups, setGroups] = useState<Group[]>([]);
   const [editingGroup, setEditingGroup] = useState<Partial<Group> | null>(null);
+  const [closed, setClosed] = useState<string[]>(() => JSON.parse(localStorage.getItem("closedGroups") ?? "[]"));
 
   // Load real bots; keep the demo data if the server isn't running.
   useEffect(() => {
@@ -196,8 +197,29 @@ export default function App() {
     setActiveId("g:" + saved.id); setView("chat"); setEditingGroup(null);
   };
 
-  const shownGroups = groups.filter((g) => g.name.toLowerCase().includes(query.toLowerCase()));
-  const shown = bots.filter((b) => (b.name + b.role).toLowerCase().includes(query.toLowerCase()));
+  // Sidebar: each group is a folder with its bots under it. A bot in two groups shows in both.
+  const q = query.toLowerCase();
+  const shown = bots.filter((b) => (b.name + b.role).toLowerCase().includes(q));
+  const shownGroups = groups
+    .map((g) => {
+      const all = g.members.map(byId).filter((b): b is Bot => !!b);
+      return { g, list: g.name.toLowerCase().includes(q) ? all : all.filter((b) => shown.includes(b)) };
+    })
+    .filter(({ g, list }) => list.length || g.name.toLowerCase().includes(q));
+  const loose = shown.filter((b) => !groups.some((g) => g.members.includes(b.id)));
+  const toggleFolder = (id: string) => {
+    const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id];
+    setClosed(next); localStorage.setItem("closedGroups", JSON.stringify(next));
+  };
+  const botRow = (b: Bot, nested: boolean) => (
+    <button key={b.id} className={`row ${nested ? "nested" : ""} ${b.id === activeId ? "active" : ""}`} onClick={() => { setActiveId(b.id); setView("chat"); }}>
+      <div className="av"><Avatar color={b.color} shape={b.shape} size={nested ? 28 : 36} /><StatusDot status={b.status} /></div>
+      <div className="meta">
+        <div className="top"><b>{b.name}</b><time>{b.time}</time></div>
+        <div className="last">{b.last}</div>
+      </div>
+    </button>
+  );
   const needsYou = bots.filter((b) => b.status === "needs-you").length;
 
   return (
@@ -207,7 +229,7 @@ export default function App() {
           <svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#5b5bd6" /><path d="M16 6l2.6 7.4L26 16l-7.4 2.6L16 26l-2.6-7.4L6 16l7.4-2.6z" fill="#fff" /></svg>
           <span>nova-bot</span>
         </div>
-        <input className="search" placeholder="Search bots" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="search" placeholder="Search bots and groups" value={query} onChange={(e) => setQuery(e.target.value)} />
         {!live && <div className="demo">Demo data · server not running</div>}
         {needsYou > 0 && <div className="inbox">{needsYou} waiting for you</div>}
         <nav className="roster">
@@ -215,28 +237,30 @@ export default function App() {
           <span>Groups</span>
           <button className="icon" title="New group" onClick={() => setEditingGroup({ name: "", members: [] })}>+</button>
         </div>}
-        {shownGroups.map((g) => (
-          <button key={g.id} className={`row ${"g:" + g.id === activeId ? "active" : ""}`} onClick={() => { setActiveId("g:" + g.id); setView("chat"); }}>
-            <div className="av"><Stack bots={g.members.map(byId).filter((b): b is Bot => !!b)} /></div>
-            <div className="meta">
-              <div className="top"><b>{g.name}</b><time>{groupTime(g)}</time></div>
-              <div className="last">{g.last}</div>
+        {shownGroups.map(({ g, list }) => {
+          const open = !closed.includes(g.id) || !!query;
+          const all = g.members.map(byId).filter((b): b is Bot => !!b);
+          return (
+            <div key={g.id} className="folder">
+              <div className="folder-head">
+                <button className="chev" title={open ? "Hide bots" : "Show bots"} onClick={() => toggleFolder(g.id)}>{open ? "▾" : "▸"}</button>
+                <button className={`row ${"g:" + g.id === activeId ? "active" : ""}`} onClick={() => { setActiveId("g:" + g.id); setView("chat"); }}>
+                  <div className="av"><Stack bots={all} />{all.some((b) => b.status === "working") && <span className="dot working" />}</div>
+                  <div className="meta">
+                    <div className="top"><b>{g.name}</b><time>{groupTime(g)}</time></div>
+                    <div className="last">{open ? g.last : `${all.length} bots · ${g.last}`}</div>
+                  </div>
+                </button>
+              </div>
+              {open && <div className="folder-bots">{list.map((b) => botRow(b, true))}</div>}
             </div>
-          </button>
-        ))}
+          );
+        })}
         <div className="section">
-          <span>Bots</span>
+          <span>{groups.length ? "Bots without a group" : "Bots"}</span>
           <button className="icon" title="New bot" onClick={() => setCreating(true)}>+</button>
         </div>
-          {shown.map((b) => (
-            <button key={b.id} className={`row ${b.id === activeId ? "active" : ""}`} onClick={() => setActiveId(b.id)}>
-              <div className="av"><Avatar color={b.color} shape={b.shape} /><StatusDot status={b.status} /></div>
-              <div className="meta">
-                <div className="top"><b>{b.name}</b><time>{b.time}</time></div>
-                <div className="last">{b.last}</div>
-              </div>
-            </button>
-          ))}
+          {loose.map((b) => botRow(b, false))}
         </nav>
         <div className="foot">
           {(["routines", "apps", "settings"] as const).map((v) => (

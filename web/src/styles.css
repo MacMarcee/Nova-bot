@@ -174,3 +174,10 @@ input, textarea, select { background: var(--surface); }
 .pick-list .order { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
 .pick-list .active .order { background: var(--text); color: var(--on-text); }
 .panel .row { width: 100%; }
+.folder-head { display: flex; align-items: center; }
+.folder-head .row { flex: 1; min-width: 0; }
+.chev { width: 16px; flex: none; color: var(--muted); font-size: 11px; padding: 0; margin-right: -4px; }
+.chev:hover { color: var(--text); }
+.folder-bots { margin-left: 22px; padding-left: 6px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.row.nested { padding: 6px 8px; }
+.row.nested .last { font-size: 12px; }
